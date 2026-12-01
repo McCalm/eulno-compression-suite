@@ -14,9 +14,10 @@ tags:
   - rfc-specification
 ---
 
-<p align="center">
-  <img src="assets/eulno_shark.svg" alt="EULNO Shark" width="200">
+<p align="left">
+  <img src="eulno_shark.png" alt="EULNO Shark" width="180">
 </p>
+
 
 # EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.0`)
 
