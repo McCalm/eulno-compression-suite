@@ -2,10 +2,10 @@
  * FILE:         eulno_shark_resonator.c
  * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
  * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
- * MODULE:       Shark Resonator Core (Alpha Vault + Dynamic Sonar 2D Numeric Co-Pilot)
- * PROJECT:      EULNO (.elp8) - Deterministic Integer & Neural Compression Engine
- * VERSION:      v7.8.0 (SHARK_SONAR_DUAL)
- * DATE:         2026-12-01 03:32
+ * MODULE:       Shark Resonator Core (Alpha Vault + Dynamic Sonar 2D Predictor)
+ * PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
+ * VERSION:      v1.3.1 (SHARK_SONAR_DUAL)
+ * DATE:         2026-12-01 07:59
  *
  * DESCRIPTION:  100% deterministic C99 compression engine (0 VRAM, 0 Float in data path,
  *               SHA-512 verified) coupling Alpha Vault + 64D FWHT Resonator with the
@@ -1919,7 +1919,7 @@ EULNO_EXPORT int64_t eulno_shark_encode(
         for (int64_t k = 0; k < rpos; k++) *(dst + out_pos + k) = *(rev_buf + rpos - 1 - k);
         out_pos += rpos;
 
-        if (wn >= SEG_BYTES) {
+        if (wn >= SEG_BYTES && !getenv("EULNO_SHARK_QUIET")) {
             int64_t done = seg_start + seg_len;
             double el = now_sec() - t0;
             double eta = (done > 0) ? (el * (double)(wn - done) / (double)done) : 0.0;
@@ -1928,7 +1928,8 @@ EULNO_EXPORT int64_t eulno_shark_encode(
             fflush(stderr);
         }
     }
-    if (wn >= SEG_BYTES) { fprintf(stderr, "\n"); fflush(stderr); }
+    if (wn >= SEG_BYTES && !getenv("EULNO_SHARK_QUIET")) { fprintf(stderr, "\n"); fflush(stderr); }
+
 
     *out_state = RANS_B_L;
     free(probs); free(rev_buf); arena_free(&arena); lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); free(hdr_buf);
@@ -2007,7 +2008,7 @@ EULNO_EXPORT int32_t eulno_shark_decode(
         }
         if (x != RANS_B_L || pos != seg_end) { arena_free(&arena); lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); return -5; }
 
-        if (wn >= SEG_BYTES) {
+        if (wn >= SEG_BYTES && !getenv("EULNO_SHARK_QUIET")) {
             int64_t done = seg_start + seg_len;
             double el = now_sec() - t0;
             double eta = (done > 0) ? (el * (double)(wn - done) / (double)done) : 0.0;
@@ -2016,7 +2017,8 @@ EULNO_EXPORT int32_t eulno_shark_decode(
             fflush(stderr);
         }
     }
-    if (wn >= SEG_BYTES) { fprintf(stderr, "\n"); fflush(stderr); }
+    if (wn >= SEG_BYTES && !getenv("EULNO_SHARK_QUIET")) { fprintf(stderr, "\n"); fflush(stderr); }
+
 
     int64_t dec_n = lex_decode_stream(&lx, wrt_buf, wn, dst, n, imp_sp);
     lex_free(&lx); arena_free(&arena); free(wrt_buf); free(b2r); free(pair_id);

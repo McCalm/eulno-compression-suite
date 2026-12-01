@@ -3,15 +3,16 @@
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       ELP8 Core Engine (RFC-88/152B Container, Auto-Config & MDL)
-# PROJECT:      EULNO (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.2.9 (CLEAN_MODULAR)
-# DATE:         2026-11-29 03:40
+# PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
+# VERSION:      v1.3.1 (SHARK_RAM_GUARD)
+# DATE:         2026-12-01 07:59
 #
 # DESCRIPTION:  Implements the IETF RFC draft-heilos-eulno-elp8-00 Big-Endian
 #               container (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD,
 #               automatic config.ini creation, unified fast/balanced/max/comp
-#               modes, dynamic CPU/RAM auto-scaling, and MDL routing across G0..G10.
+#               modes, Office-safe RAM/CPU scaling, and MDL routing across G0..G11.
 # ==============================================================================
+
 
 import os
 import sys
@@ -328,29 +329,32 @@ def resolve_office_hardware_plan(
     """Adapts workers, chunk_size, G8 scale, and G10 (competition-only) to host RAM & CPU."""
     norm_mode = normalize_mode_name(mode)
     ini = load_global_config()
-    avail_ram, _ = _get_ram_stats_bytes()
+    avail_ram, total_ram = _get_ram_stats_bytes()
     phys_cores, _, _ = _detect_hardware_topology()
+
 
     if single_core or norm_mode == "competition":
         workers = 1
     elif ini["max_cores"] is not None:
         workers = min(phys_cores, ini["max_cores"])
     else:
-        workers = phys_cores
+        workers = max(1, phys_cores - 2) if phys_cores >= 6 else phys_cores
 
     eff_scale_hint = g8_scale if g8_scale in (1, 2, 4, 16) else ini["g8_scale"]
     if eff_scale_hint in (1, 2, 4, 16):
         sc = eff_scale_hint
     elif norm_mode in ("max", "competition"):
-        ram_per_worker = avail_ram // max(1, workers)
-        sc = 16 if ram_per_worker >= 320 * 1024 * 1024 else (4 if ram_per_worker >= 140 * 1024 * 1024 else 1)
+        sc = 16 if avail_ram >= 5 * 1024 * 1024 * 1024 else (4 if avail_ram >= 1536 * 1024 * 1024 else 1)
     else:
         ram_per_worker = avail_ram // max(1, workers)
-        sc = 16 if ram_per_worker >= 650 * 1024 * 1024 else (4 if ram_per_worker >= 220 * 1024 * 1024 else 1)
+        sc = 16 if ram_per_worker >= 3200 * 1024 * 1024 else (4 if ram_per_worker >= 850 * 1024 * 1024 else 1)
 
-    per_worker_bytes = (16 if norm_mode == "fast" else {1: 18, 2: 34, 4: 68, 16: 260}.get(sc, 68)) * 1024 * 1024
-    safe_worker_cap = max(1, int(avail_ram * 0.75) // per_worker_bytes)
+    shark_worker_mb = {1: 240, 2: 420, 4: 760, 16: 2800} if HAS_SHARK_CORE else {1: 32, 2: 56, 4: 96, 16: 320}
+    per_worker_bytes = (32 if norm_mode == "fast" else shark_worker_mb.get(sc, 760)) * 1024 * 1024
+    ram_ceiling = min(int(avail_ram * 0.55), int(total_ram * 0.50))
+    safe_worker_cap = max(1, ram_ceiling // per_worker_bytes)
     workers = max(1, min(workers, safe_worker_cap))
+
 
     if chunk_size is None:
         min_floor = ini["min_chunk_mb"] * 1024 * 1024
@@ -385,12 +389,12 @@ def get_hardware_telemetry(
     norm_mode = normalize_mode_name(mode)
     avail_ram, total_ram = _get_ram_stats_bytes()
     phys_cores, logical_threads, cache_str = _detect_hardware_topology()
-    per_worker_mb = 16 if norm_mode == "fast" else {1: 18, 2: 34, 4: 68, 16: 260}.get(g8_scale, 68)
+    shark_worker_mb = {1: 240, 2: 420, 4: 760, 16: 2800} if HAS_SHARK_CORE else {1: 32, 2: 56, 4: 96, 16: 320}
+    per_worker_mb = 32 if norm_mode == "fast" else shark_worker_mb.get(g8_scale, 760)
     ram_budget_mb = (7372 + per_worker_mb) if allow_g10 else (workers * per_worker_mb)
     ram_str = (
         f"~{ram_budget_mb / 1024.0:.2f} GB" if ram_budget_mb >= 1024 else f"~{ram_budget_mb} MB ({workers}x {per_worker_mb} MB)"
     ) + f" | Free: {avail_ram / (1024**3):.1f} / {total_ram / (1024**3):.1f} GB"
-
     vram_budget_mb = 1075 if (HAS_VRAM_G9 and use_vram) else 0
     vram_str = "Not available (CPU Mode)"
     if HAS_VRAM_G9:
@@ -503,6 +507,7 @@ def compress_single_chunk_mdl(
             best_g, best_p = 8, p8
 
     if norm_mode != "fast" and HAS_SHARK_CORE and len(chunk) >= 4096:
+        os.environ["EULNO_SHARK_QUIET"] = "1"
         p11 = g11_shark_resonator.encode(chunk, table_scale=g8_scale)
         if len(p11) < len(best_p):
             best_g, best_p = 11, p11
@@ -531,17 +536,31 @@ def _derive_aead_key(password: str, salt16: bytes) -> bytes:
     )
 
 
+def _set_office_background_priority() -> None:
+    """Sets worker process priority below normal so desktop UI and Office stay 100% responsive."""
+    try:
+        if sys.platform == "win32":
+            BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.kernel32.SetPriorityClass(handle, BELOW_NORMAL_PRIORITY_CLASS)
+        elif hasattr(os, "nice"):
+            os.nice(10)
+    except Exception:
+        pass
+
+
 def _worker_encode_chunk(task: tuple) -> tuple[int, int, int, bytes]:
+    _set_office_background_priority()
     idx, chunk, phase_anchor, mode, g8_scale = task
     g_id, comp = compress_single_chunk_mdl(chunk, phase_anchor, mode, g8_scale, False, False)
     return idx, g_id, len(chunk), comp
 
-
 def _worker_decode_chunk(task: tuple) -> tuple[int, int, bytes]:
+    _set_office_background_priority()
+    os.environ["EULNO_SHARK_QUIET"] = "1"
     idx, g_id, payload, expected_len, phase_anchor = task
     plain = decode_gear_payload(g_id, payload, expected_len, phase_anchor=phase_anchor, modulus=8)
     return idx, g_id, plain
-
 
 def compress_file_stream(
     in_stream,
@@ -645,7 +664,7 @@ def compress_file_stream(
             g_id, comp = compress_single_chunk_mdl(chunk, (s0 + idx) % 8, norm_mode, resolved_sc, use_vram, allow_g10)
             _emit_chunk(idx, g_id, len(chunk), comp)
     else:
-        max_in_flight = workers * 2
+        max_in_flight = workers + 2
         next_submit = next_write = 0
         in_flight, ready = {}, {}
         with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -774,7 +793,8 @@ def decompress_file_stream(
     hasher = hashlib.sha512()
     written = 0
     used_modes = {}
-    workers, _, _, _ = resolve_office_hardware_plan(orig_len, mode="balanced", single_core=single_core)
+    os.environ["EULNO_SHARK_QUIET"] = "1"
+    workers, _, _, _ = resolve_office_hardware_plan(orig_len, mode="max", single_core=single_core)
     if progress_cb is not None and num_chunks > 0:
         progress_cb(0, num_chunks, 0, orig_len, "MDL Decoding")
 
@@ -815,7 +835,7 @@ def decompress_file_stream(
             plain = decode_gear_payload(g_id, pay, c_orig, phase_anchor=(s0 + idx) % mod_val, modulus=mod_val)
             _commit_plain(idx, g_id, plain)
     else:
-        max_in_flight = workers * 2
+        max_in_flight = workers + 2
         next_read = next_write = 0
         in_flight, ready = {}, {}
         with ProcessPoolExecutor(max_workers=workers) as pool:

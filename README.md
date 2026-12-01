@@ -19,17 +19,18 @@ tags:
 </p>
 
 
-# EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.0`)
+# EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.1`)
 
 **Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (DE)](docs/manual/EULNO_Funktionsreferenz_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
-**Release Notice (`v1.3.0` — EULNO Shark):** This release implements the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), full-lifecycle TOCTOU/symlink/quarantine hardening, BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), and the **12-Gear Minimum Description Length (MDL) Automatic Transmission (`G0..G11`)** featuring the native C99 **`G11_SHARK_RESONATOR` (`v7.8.0`)** coupled with **`SHARK_SONAR` (`v1.0.0`, 2D Numeric Raster Predictor)** — running with **0 VRAM and 0 floating-point operations** in the critical prediction and entropy path.
+**Release Notice (`v1.3.1` — EULNO Shark):** This release implements the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), full-lifecycle TOCTOU/symlink/quarantine hardening, BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), Office-safe **50% system-RAM budgeting** (`SHARK_RAM_GUARD`) for multi-GB streams, and the **12-Gear Minimum Description Length (MDL) Automatic Transmission (`G0..G11`)** featuring the native C99 **`G11_SHARK_RESONATOR` (`v7.8.0`)** coupled with **`SHARK_SONAR` (`v1.0.0`, 2D Numeric Raster Predictor)** — running with **0 VRAM and 0 floating-point operations** in the critical prediction and entropy path.
 
 Every `.elp8` container enforces **bit-exact data integrity** via an RFC-compliant tiered master header (**88 bytes** with SHA-512, or **152 bytes** with Bit-3 Origin Authentication Tag) where the cryptographic Anchor Hash simultaneously seeds deterministic wheel alignment (`S₀ = uint64(H₀[0..7]) mod 8`) and verifies reconstruction in constant time.
 
 ---
 
-## Key Features (`v1.3.0`)
+## Key Features (`v1.3.1`)
+
 
 * **100% Deterministic Integer & C99 Architecture (0 VRAM, 0 Float Drift):**
   * All prediction, transform, and entropy coding stages execute in deterministic integer arithmetic (`0 VRAM`, `0 Float` in the data path), guaranteeing bit-identical cross-platform decompression.
@@ -45,7 +46,7 @@ Every `.elp8` container enforces **bit-exact data integrity** via an RFC-complia
   * **Gear  8 (`G7_BWT_CONTEXT`):** Static `O(1)`-arena 32-KiB Prefix-Doubling Burrows-Wheeler Transform (`BWT`) + `MTF` with 2-state context-rANS.
   * **Gear  9 (`G8_POCKET_AI_V63`):** 17-expert deterministic integer bit-mixer with 4-stage Adaptive Probability Map (APM) cascade.
   * **Gear 10 (`G9_VRAM_CARAVAN`):** Optional 1024-lane GPU VRAM parallel caravan backend (`--use-vram`, strictly opt-in).
-  * **Gear 11 (`G10_LOG_DEPTH_COMP`):** Order-12 log-depth context cascade for competition workloads (`-m competition`).ce switch, 256-slot local page cache, 2-slot 8-KiB LZP, 64D Fast Walsh-Hadamard Transform (`FWHT`) state resonator, and dynamic C-ABI coupling with **`Shark Sonar`** (2D column × digit-position numeric raster predictor).
+  * **Gear 11 (`G10_LOG_DEPTH_COMP`):** Order-12 log-depth context cascade for competition workloads (`-m competition`).
   * **Gear 12 (`G11_SHARK_RESONATOR` + `SHARK_SONAR`):** 32,796-entry multilingual word/markup vault, adaptive 1-bit space switch, 256-slot local page cache, 2-slot 8-KiB LZP, 64D Fast Walsh-Hadamard Transform (`FWHT`) state resonator, and dynamic C-ABI coupling with **`SHARK_SONAR`** (2D column × digit-position numeric raster predictor).
 * **Unified Operating Profiles (`fast`, `balanced`, `max`):**
   * **`fast` (`-m fast`):** Ultra-fast multi-core routing across `G0..G7`.
@@ -90,12 +91,13 @@ python eulno_pack.py -x archive.elp8
 
 ---
 
-## Verified Multi-Domain Performance (`v1.3.0` — Full 12-Gear MDL Engine)
+## Verified Multi-Domain Performance (`v1.3.1` — Standard Multi-Core CLI Engine)
 
-Unlike single-algorithm archivers (such as traditional sliding-window pipelines) that apply one fixed model to every file, **EULNO Shark** evaluates each chunk across **12 specialized mathematical & neural gears (`G0..G11`)** and selects the exact Minimum Description Length (`MDL`) winner with bit-identical `SHA-512` verification:
+All benchmarks below were executed directly via the standard multi-core CLI (`python eulno_pack.py -c <file>`) without pre-training, GPU VRAM, or floating-point arithmetic. Unlike single-algorithm archivers that apply one fixed model to every file, **EULNO Shark** evaluates each chunk across **12 specialized mathematical & neural gears (`G0..G11`)** and selects the exact Minimum Description Length (`MDL`) winner with bit-identical `SHA-512` verification:
 
 | Workload & Data Domain | Winning Gear(s) | Verified Result (`SHA-512: PASS`) | Architectural Advantage over Classic Archivers |
 | :--- | :--- | :--- | :--- |
+| **Full 1 GB Multilingual XML Stream (`enwik9`, `1,000,000,000 B`)** | `G11_SHARK_RESONATOR` | **`20.03%`** (`200,347,406 B`, `1.6028 bpb`, `+79.97%` saved) | Beats standard `.zip` (`322.6 MB`) by **>122 MB** on a 1 GB stream with `0 VRAM`, `0 Float`, and bounded 50% system-RAM footprint |
 | **Mixed XML & Multilingual Text (`100 MiB`)** | `G11_SHARK_RESONATOR` | **`22.36%`** (`22,363,875 B`, `+77.64%` saved) | 32,796-entry vault + 64D FWHT resonator + 4-stage APM beats traditional sliding-window archivers (`~32–35%`) by >10 percentage points |
 | **Extended Text & Markup Corpus (`300 MiB`)** | `G11_SHARK_RESONATOR` | **`21.59%`** (`67,901,011 B`, `1.7268 bpb`) | Long-range 2-slot LZP + adaptive 1-bit space modeling scales beyond 32-KiB sliding windows |
 | **Financial & Accounting CSV (`3,500 rows`)** | `G11` + `SHARK_SONAR` | **`72.1%` 2D digit hits** (`0 B` header overhead) | 2D column × digit-position raster exploits vertical table correlations invisible to 1D byte streams |

@@ -2,16 +2,17 @@
 # FILE:         eulno_pack.py
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# MODULE:       EULNO CLI Packer, Extractor, Self-Test & Live Telemetry Suite
+# MODULE:       CLI Interface, Directory Bundler & RFC Self-Test Suite
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.0 (SHARK_12_GEARS_RELEASE)
-# DATE:         2026-12-01 05:51
+# VERSION:      v1.3.1 (SHARK_RAM_GUARD)
+# DATE:         2026-12-01 07:59
 #
-# DESCRIPTION:  100% English left-aligned CLI for EULNO (.elp8) featuring
-#               fast/balanced/max modes, clean two-line --force overwrite notice,
-#               aligned 5-stage PASS verification, empty-directory ELND support,
-#               BSI Password Policy vault (-e), and 0.5s live ETA/gear ticker.
+# DESCRIPTION:  Command-line tool for compressing, encrypting (Argon2id +
+#               XChaCha20-Poly1305 AEAD), authenticating (HMAC-SHA512), and
+#               verifying files and directories into IETF RFC-compliant .elp8
+#               containers with fail-fast C99 library validation.
 # ==============================================================================
+
 
 import os
 import sys
@@ -47,7 +48,7 @@ from eulno_beta_engine import (
 )
 from eulno_shark_gears import g8_shark_pocket_ai
 
-EULNO_VERSION = "v1.3.0"
+EULNO_VERSION = "v1.3.1"
 
 DIR_MAGIC = b"ELND"
 
@@ -420,9 +421,11 @@ class _LiveProgressTicker:
             self._render()
             print()
             self.printed_any = False
+
 def run_self_test() -> bool:
-    workers, _, sc, allow_g10 = resolve_office_hardware_plan(163840, mode="balanced")
-    tel = get_hardware_telemetry(workers, "balanced", sc, allow_g10, use_vram=False)
+    workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, "balanced", False)
+    tel = get_hardware_telemetry(workers, "balanced", sc, allow_g10, False)
+
     print("=" * 78)
     print(f"EULNO Shark {EULNO_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
     print("=" * 78)
@@ -624,8 +627,8 @@ def main():
 
         flags = _peek_archive_flags(src)
         pw = getpass.getpass("Enter password (XChaCha20): ") if (flags & FLAG_ENCRYPTED) else None
-        workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, mode="balanced", single_core=args.single_core)
-        tel = get_hardware_telemetry(workers, "balanced", sc, allow_g10, use_vram=False)
+        workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, mode="max", single_core=args.single_core)
+        tel = get_hardware_telemetry(workers, "max", sc, allow_g10, use_vram=False)
         t0 = time.perf_counter()
         _print_header_block(
             "Extract & Verify Archive", src, dst, "extract", sc, workers,
