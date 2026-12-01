@@ -15,7 +15,7 @@ tags:
 ---
 
 <p align="left">
-  <img src="eulno_shark.png" alt="EULNO Shark" width="180">
+  <img src="eulno_shark_square.png" alt="EULNO Shark" width="180">
 </p>
 
 
