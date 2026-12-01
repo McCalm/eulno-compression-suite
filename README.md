@@ -21,7 +21,7 @@ tags:
 
 # EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.1`)
 
-**Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (EN)](docs/manual/EULNO_Funktionsreferenz_EN.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
+**Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (EN)](/manual/EULNO_Funktionsreferenz_EN.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
 **Release Notice (`v1.3.1` — EULNO Shark):** This release implements the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), full-lifecycle TOCTOU/symlink/quarantine hardening, BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), Office-safe **50% system-RAM budgeting** (`SHARK_RAM_GUARD`) for multi-GB streams, and the **12-Gear Minimum Description Length (MDL) Automatic Transmission (`G0..G11`)** featuring the native C99 **`G11_SHARK_RESONATOR` (`v7.8.0`)** coupled with **`SHARK_SONAR` (`v1.0.0`, 2D Numeric Raster Predictor)** — running with **0 VRAM and 0 floating-point operations** in the critical prediction and entropy path.
 
