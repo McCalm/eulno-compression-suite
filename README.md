@@ -14,6 +14,10 @@ tags:
   - rfc-specification
 ---
 
+<p align="center">
+  <img src="assets/eulno_shark.svg" alt="EULNO Shark" width="200">
+</p>
+
 # EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.0`)
 
 **Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (DE)](docs/manual/EULNO_Funktionsreferenz_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
