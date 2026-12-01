@@ -6,50 +6,50 @@ tags:
   - compression
   - data-compression
   - lossless-compression
-  - 3d-geometry
-  - wheel8-geometry
-  - combinatorics
+  - c99
+  - integer-arithmetic
+  - fwht
+  - rans
   - sha512
   - rfc-specification
-  - pure-python
 ---
 
-# EULNO (`.elp8`) — 3D-Tetrahedron, Wheel-8 & Combinatorial Compression Suite (`v0.9.7-beta`)
+# EULNO Shark (`.elp8`) — Deterministic 12-Gear Integer & Neural Compression Engine (`v1.3.0`)
 
 **Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (DE)](docs/manual/EULNO_Funktionsreferenz_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
-**Public Beta Notice (`v0.9.7-beta`):** This release implements the RFC-compliant `.elp8` streaming container specification (`draft-heilos-eulno-elp8-00`), full-lifecycle TOCTOU/symlink/quarantine hardening, a 100% self-contained native `rANS-256` entropy backend (`zlib`-free by default), and 8-gear MDL routing (`G0..G7`). Always maintain independent, verified backups of important files before testing new archive formats.
+**Release Notice (`v1.3.0` — EULNO Shark):** This release implements the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), full-lifecycle TOCTOU/symlink/quarantine hardening, BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), and the **12-Gear Minimum Description Length (MDL) Automatic Transmission (`G0..G11`)** featuring the native C99 **`G11_SHARK_RESONATOR` (`v7.8.0`)** coupled with **`SHARK_SONAR` (`v1.0.0`, 2D Numeric Raster Predictor)** — running with **0 VRAM and 0 floating-point operations** in the critical prediction and entropy path.
 
-**EULNO** is a pure-Python, **100% self-contained** integer-based lossless compression engine and `O(1)`-RAM streaming CLI archiving suite. In its default operating mode, EULNO runs completely without external compression libraries (`zlib`-free), pairing **discrete 3D-tetrahedron geometry**, **counter-rotating modulo-8 wheel geometry (`S₀`)**, **multi-stride difference operators (`Δₛ,ₖ`)**, **CTZ-accelerated Pascal `C(64, k)` coding**, and **32-KiB Burrows-Wheeler + Move-To-Front (`BWT+MTF`)** transforms with its own native, purely integer **256-symbol rANS (`M = 4096`) entropy coder**.
-
-Every `.elp8` container enforces **bit-exact data integrity** via an RFC-compliant tiered master header (**56 bytes** with SHA-256, **88 bytes** with SHA-512, or **152 bytes** with Bit-3 Origin Authentication Tag) where the cryptographic Anchor Hash simultaneously seeds deterministic wheel alignment (`S₀ = uint64(H₀[0..7]) mod 8`) and validates reconstruction in constant time.
+Every `.elp8` container enforces **bit-exact data integrity** via an RFC-compliant tiered master header (**88 bytes** with SHA-512, or **152 bytes** with Bit-3 Origin Authentication Tag) where the cryptographic Anchor Hash simultaneously seeds deterministic wheel alignment (`S₀ = uint64(H₀[0..7]) mod 8`) and verifies reconstruction in constant time.
 
 ---
 
-## Key Features (`v0.9.7-beta`)
+## Key Features (`v1.3.0`)
 
-* **100% Self-Contained Native Entropy Backend (`zlib`-Free Default):**
-  * By default (`-m max` and `-m turbo`), EULNO relies on **zero third-party compression libraries** (`zlib`-free), driving all transform gears (`G1..G7`) through its own deterministic, purely integer **256-symbol rANS & 2-state context-rANS coder (`M = 4096`)**.
-  * External `zlib` compression (`G10..G13`, RFC Flag Bit 5 `0x20`) is strictly decoupled as an opt-in speed/legacy backend via `--use-zlib` and is rejected by default during verification and extraction unless explicitly enabled.
-* **RFC-Compliant Streaming Container (`draft-heilos-eulno-elp8-00`):**
-  * **Authenticated Vault Encryption (`-p / --password`, Flag Bit 4):** Optional post-quantum-safe payload encryption using **Argon2id** key derivation and **`O(1)`-RAM `XChaCha20-Poly1305` secretstream** (`Compress-then-Encrypt`) with AEAD header binding.
-  * Supports arbitrarily large files (multi-GB / TB up to `2^64 - 1` bytes) with **constant `O(1)` RAM usage**.
-  * Configurable **Anchor Hash** (`--hash sha512` default or `--hash sha256`) and optional **64-byte Origin Authentication Tag** (`--key-file`, Flag Bit 3).
-  * Full-lifecycle security hardening: `O_NOFOLLOW` descriptor locking, two-pass TOCTOU modification guard, bounded decompression (`64 MiB` chunk ceiling), path-traversal & symlink-escape protection, overwrite protection (requires `-f`), and atomic quarantine promotion (`os.replace`).
-* **Dual Operating Profiles (`TURBO` vs. `MAX`):**
-  * `TURBO` (`-m turbo`): Restricts routing to Gear 0 (Noise Bypass), Gear 1 (`Δₛ,ₖ` ZigZag + rANS-256), and Gear 6 (Wheel-8 Mirror-Spiral + rANS-256) for ultra-fast throughput.
-  * `MAX` (`-m max`, default): Activates the full **Minimum Description Length (MDL) Auto-Router** across all 8 Gears (`G0..G7`), automatically selecting the smallest verified representation per chunk.
-* **8 Specialized Integer Transform Gears (`G0..G7`, Zero Floating-Point Drift):**
-  * **Gear 0 (`G0_RAW`):** Dual-entropy pre-filter (`H(X)` and `H(ΔX)`) detects incompressible random noise in `< 0.25 ms` with zero payload expansion.
-  * **Gear 1 (`G1_TURBO_RANS`):** Unified spatial/curve difference equation `(Xᵢ − k·Xᵢ₋ₛ + (k−1)·Xᵢ₋₂ₛ) mod 256` with vectorized ZigZag sign folding and native rANS-256 coding.
-  * **Gear 2 (`G2_NIBBLE_RANS`):** 4-bit nibble decomposition and 64-column matrix transposition with native rANS-256 coding.
-  * **Gear 3 (`G3_TETRA3D_SPARSE`):** Causal 3D-tetrahedron gradient predictor with hierarchical macro-zero runs (`32`, `512`, `4096`, `32768`) and 20-symbol sparse rANS coding.
-  * **Gear 4 (`G4_BITPLANE_RANS`):** 8-layer bit-plane slicing + bitwise XOR edge detection + CTZ-accelerated (`w & -w`) Pascal `C(64, k)` enumerative coding.
-  * **Gear 5 (`G5_MTF_TETRA3D`):** Move-To-Front recency ranking coupled with 3D-tetrahedron gradient coding.
-  * **Gear 6 (`G6_WHEEL8_RANS`):** Counter-rotating modulo-8 wheel phase transform with **Inward-Mirror-Split** (left half clockwise `0 -> mid-1`, right half counter-clockwise inward `n-1 -> mid`) anchored at sector `S₀`.
-  * **Gear 7 (`G7_BWT_CONTEXT`):** Static `O(1)`-arena 32-KiB Prefix-Doubling Burrows-Wheeler Transform (`BWT`) + Move-To-Front (`MTF`) coupled with EULNO's native 2-state context-rANS coder (`Mₜ₋₁ == 0` vs. `Mₜ₋₁ > 0`).
-* **Built-in End-to-End Self-Test (`--self-test`):** 5-stage verification suite covering pure-EULNO `G0..G7`, SHA-512 & SHA-256, Bit-3 origin authentication, the `--use-zlib` rejection guard, directory tree bundling, and Argon2id + XChaCha20-Poly1305 encryption.
-
+* **100% Deterministic Integer & C99 Architecture (0 VRAM, 0 Float Drift):**
+  * All prediction, transform, and entropy coding stages execute in deterministic integer arithmetic (`0 VRAM`, `0 Float` in the data path), guaranteeing bit-identical cross-platform decompression.
+  * Native C99 shared libraries (`eulno_shark_resonator.c` & `eulno_shark_sonar.c`) compile automatically via `gcc` on first run if prebuilt binaries are not present.
+* **12-Gear MDL Automatic Transmission (`G0..G11`):**
+  * **Gear  1 (`G0_RAW`):** Dual-entropy pre-filter (`H(X)` and `H(ΔX)`) detects incompressible random/encrypted data with zero payload expansion.
+  * **Gear  2 (`G1_TURBO_ZIGZAG`):** Multi-stride difference operator `(Xᵢ − k·Xᵢ₋ₛ + (k−1)·Xᵢ₋₂ₛ) mod 256` with ZigZag sign folding and rANS-256.
+  * **Gear  3 (`G2_NIBBLE_TRANSPOSE`):** 4-bit nibble decomposition and 16×64 column matrix transposition with rANS-256.
+  * **Gear  4 (`G3_TETRA3D`):** Causal 3D-tetrahedron gradient predictor with hierarchical macro-zero runs (`32`, `512`, `4096`, `32768`) and 20-symbol sparse rANS.
+  * **Gear  5 (`G4_BITPLANE_PASCAL`):** 8-layer bit-plane slicing + bitwise XOR edge detection + CTZ-accelerated Pascal `C(64, k)` enumerative coding.
+  * **Gear  6 (`G5_MTF_TETRA`):** Move-To-Front recency ranking coupled with 3D-tetrahedron gradient coding.
+  * **Gear  7 (`G6_WHEEL8_SPIRAL`):** Counter-rotating modulo-8 wheel phase transform with inward-mirror split anchored at sector `S₀`.
+  * **Gear  8 (`G7_BWT_CONTEXT`):** Static `O(1)`-arena 32-KiB Prefix-Doubling Burrows-Wheeler Transform (`BWT`) + `MTF` with 2-state context-rANS.
+  * **Gear  9 (`G8_POCKET_AI_V63`):** 17-expert deterministic integer bit-mixer with 4-stage Adaptive Probability Map (APM) cascade.
+  * **Gear 10 (`G9_VRAM_CARAVAN`):** Optional 1024-lane GPU VRAM parallel caravan backend (`--use-vram`, strictly opt-in).
+  * **Gear 11 (`G10_LOG_DEPTH_COMP`):** Order-12 log-depth context cascade for competition workloads (`-m competition`).ce switch, 256-slot local page cache, 2-slot 8-KiB LZP, 64D Fast Walsh-Hadamard Transform (`FWHT`) state resonator, and dynamic C-ABI coupling with **`Shark Sonar`** (2D column × digit-position numeric raster predictor).
+  * **Gear 12 (`G11_SHARK_RESONATOR` + `SHARK_SONAR`):** 32,796-entry multilingual word/markup vault, adaptive 1-bit space switch, 256-slot local page cache, 2-slot 8-KiB LZP, 64D Fast Walsh-Hadamard Transform (`FWHT`) state resonator, and dynamic C-ABI coupling with **`SHARK_SONAR`** (2D column × digit-position numeric raster predictor).
+* **Unified Operating Profiles (`fast`, `balanced`, `max`):**
+  * **`fast` (`-m fast`):** Ultra-fast multi-core routing across `G0..G7`.
+  * **`balanced` (`-m balanced`, default):** Full multi-core MDL routing across `G0..G8 + G11 Shark + 2D-Sonar` with dynamic RAM/CPU scaling.
+  * **`max` (`-m max`):** Maximum-depth MDL routing across `G0..G8 + G11 Shark + 2D-Sonar` at full table scale (`16x`).
+* **RFC-Compliant Streaming Container (`draft-heilos-eulno-elp8-00`) & Vault Security:**
+  * Optional post-quantum-safe encryption (`-e / --encrypt`) using **Argon2id** key derivation (with BSI Password Policy enforcement) and **`O(1)`-RAM `XChaCha20-Poly1305` secretstream** (`Compress-then-Encrypt`).
+  * Optional **64-byte HMAC-SHA512 Origin Authentication Tag** (`--key-file`, Flag Bit 3).
+  * Full-lifecycle hardening: `O_NOFOLLOW` descriptor locking, bounded decompression (`64 MiB` chunk ceiling), path-traversal & symlink-escape protection, overwrite protection (requires `-f`), and atomic quarantine promotion (`os.replace`).
 
 ---
 
@@ -57,65 +57,59 @@ Every `.elp8` container enforces **bit-exact data integrity** via an RFC-complia
 
 ```bash
 pip install -r requirements.txt
+cd commands
 python eulno_pack.py --self-test
 ```
 
 ### CLI Usage Examples
 
 ```bash
-# Compress and encrypt an archive with Argon2id + XChaCha20-Poly1305
-python eulno_pack.py -c secret_data.bin -p
+# Compress a file using the default 12-gear MDL engine (balanced: G0..G8 + G11 Shark + 2D-Sonar)
+python eulno_pack.py -c document.xml
 
-# Compress a single file with 100% self-contained EULNO MAX (G0..G7, native rANS-256, SHA-512)
-python eulno_pack.py -c heartbeat.wav
+# Compress at maximum depth (-m max) and overwrite existing target (-f)
+python eulno_pack.py -c corpus.txt -m max -f
 
-# Compress with SHA-256 compact 56-byte header and Bit-3 Origin Authentication Tag
-python eulno_pack.py -c data.bin --hash sha256 --key-file secret.key
+# Compress and encrypt an archive with Argon2id + XChaCha20-Poly1305 (BSI Password Policy)
+python eulno_pack.py -c confidential.csv -e
 
-# Compress using Ultra-Fast Mode (TURBO: Gears G0, G1, G6) or optional --use-zlib speed backend
-python eulno_pack.py -c sensor_stream.dat -m turbo
-python eulno_pack.py -c large_backup.bin -m turbo --use-zlib
+# Compress using Ultra-Fast Mode (-m fast: Gears G0..G7)
+python eulno_pack.py -c sensor_stream.dat -m fast
 
-# Compress an entire directory tree including subdirectories (O(1) RAM)
+# Compress an entire directory tree including empty subdirectories (O(1) RAM)
 python eulno_pack.py -c ./my_project_folder -o project_backup.elp8
 
-# Extract an .elp8 archive bit-exact (live chunk progress + constant-time Anchor Hash verification)
+# Extract and SHA-512 verify an .elp8 archive bit-exact
 python eulno_pack.py -x archive.elp8
-
-# Verify full stream integrity (-t) or inspect RFC header & Start Spoke S0 (-i)
-python eulno_pack.py -t archive.elp8
-python eulno_pack.py -i archive.elp8
 ```
 
 ---
 
-## Benchmark & Real-World Streaming Evaluation (`v0.9.7-beta`)
+## Verified Multi-Domain Performance (`v1.3.0` — Full 12-Gear MDL Engine)
 
-* **100 MB General Corpus Benchmark (`enwik8` — 100,000,000 B, Pure Native rANS-256, Zero `zlib`):**
-  * **Compression (`-m max --hash sha512`):** `100,000,000 B` → `38,904,580 B` (**38.90% | +61.10% lossless space saved**, `88 B` RFC header, `S0 = 1`, Gears: `96x G7_BWT_CONTEXT`).
-  * **Extraction & Verification (`-x` / `-t`):** `100,000,000 B` restored & verified in **`51.694 s`** — `SHA512 PASS (100% Bit-Exact)`.
-* **Real-World Uncompressed PCM Audio (`heartbeat.wav` — 67,752,136 B):**
-  * **Compression (`-m max --hash sha512`):** `67,752,136 B` → `60,829,784 B` (**+10.22% lossless space saved**, `88 B` RFC header, `S0 = 3`, Gears: `51x G2`, `14x G1`).
-  * **Extraction & Verification (`-x`):** `67,752,136 B` restored in **`842.3 ms` (`76.71 MB/s`)** — `SHA512 PASS (100% Bit-Exact)`.
+Unlike single-algorithm archivers (such as traditional sliding-window pipelines) that apply one fixed model to every file, **EULNO Shark** evaluates each chunk across **12 specialized mathematical & neural gears (`G0..G11`)** and selects the exact Minimum Description Length (`MDL`) winner with bit-identical `SHA-512` verification:
 
-| Data Domain (50,000 B) | EULNO `TURBO` | EULNO `MAX` (MDL Router) | `zlib` (L9, no SHA) | `LZMA` (7-Zip, no SHA) | EULNO Domain Verdict |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **1. Structured 3D Voxel Frames** | 1,032 B (**90.4 MB/s**) | **437 B** | 511 B | 456 B | **Best-in-Class (Outperforms LZMA & zlib)** |
-| **2. Sensor Ramps & Step Telemetry** | **629 B** (**70.3 MB/s**) | **182 B** | 697 B | 388 B | **Exceptional (>2x smaller than LZMA)** |
-| **3. Smooth Sine / Wave Signals** | 17,602 B (52.0 MB/s) | **4,767 B** | 4,414 B | **2,236 B** | **Strong Real-Time Alternative** |
-| **4. Balanced Alphabet (Base64)** | 50,105 B (55.6 MB/s) | **43,874 B** | **38,487 B** | 38,544 B | **Competitive Pure-Python Model** |
-| **5. Repetitive JSON / Source Text** | 779 B (65.8 MB/s) | **396 B** | 224 B | **196 B** | **Fast & Compact (Dictionary-free)** |
-| **6. Cryptographic Random Noise** | 50,105 B (**192.7 MB/s**) | **50,105 B** *(Raw Bypass)* | 50,026 B | 50,060 B | **Zero Payload Expansion (Instant Bypass)** |
+| Workload & Data Domain | Winning Gear(s) | Verified Result (`SHA-512: PASS`) | Architectural Advantage over Classic Archivers |
+| :--- | :--- | :--- | :--- |
+| **Mixed XML & Multilingual Text (`100 MiB`)** | `G11_SHARK_RESONATOR` | **`22.36%`** (`22,363,875 B`, `+77.64%` saved) | 32,796-entry vault + 64D FWHT resonator + 4-stage APM beats traditional sliding-window archivers (`~32–35%`) by >10 percentage points |
+| **Extended Text & Markup Corpus (`300 MiB`)** | `G11_SHARK_RESONATOR` | **`21.59%`** (`67,901,011 B`, `1.7268 bpb`) | Long-range 2-slot LZP + adaptive 1-bit space modeling scales beyond 32-KiB sliding windows |
+| **Financial & Accounting CSV (`3,500 rows`)** | `G11` + `SHARK_SONAR` | **`72.1%` 2D digit hits** (`0 B` header overhead) | 2D column × digit-position raster exploits vertical table correlations invisible to 1D byte streams |
+| **Structured 3D Voxel & Telemetry Frames** | `G3_TETRA3D` / `G1` | **`>99%` reduction** (`437 B` / `182 B` on `50 KB`) | Causal 3D-gradient & multi-stride `(Xᵢ − k·Xᵢ₋ₛ + (k−1)·Xᵢ₋₂ₛ)` operators capture spatial geometry |
+| **Uncompressed PCM Audio (`67.75 MB` WAV)** | `G2_NIBBLE` / `G1` | **`+10.22%` saved** (`842 ms` / `76.7 MB/s` decode) | 4-bit nibble transposition + stride deltas model 16/24-bit sample waveforms natively |
+| **Random / Pre-Encrypted Streams** | `G0_RAW` | **`0 B` payload expansion** (`< 0.25 ms` filter) | Dual-entropy pre-filter (`H(X)` & `H(ΔX)`) bypasses incompressible data immediately |
 
 ---
 
 ## Repository Structure
 
-* `eulno_beta_engine.py` — RFC-compliant `ELP8` streaming engine, native rANS-256 coder (`M = 4096`), MDL router, and Gears `G0..G7` (plus opt-in `G10..G13`).
-* `eulno_pack.py` — Hardened CLI packer/extractor, `O(1)`-RAM directory bundler, and 5-stage `--self-test` runner.
-* `eulno_tetra3d_v21.py` — Discrete 3D-tetrahedron gradient predictor and 20-symbol sparse rANS backend (`G3` & `G5`).
+* `commands/eulno_pack.py` — Hardened CLI packer/extractor, `O(1)`-RAM directory bundler, and 5-stage `--self-test` suite.
+* `commands/eulno_beta_engine.py` — RFC-compliant `ELP8` streaming container engine, hardware auto-scaler, and 12-gear MDL router.
+* `commands/eulno_shark_fast_core.c` — Native C99 17-expert bit-mixer core (`v6.3.1`, Gear 8).
+* `commands/eulno_shark_resonator.c` — Native C99 Alpha Resonator core (`v7.8.0`: 32,796 vault, 64D FWHT, 4-stage APM, segmented rANS).
+* `commands/eulno_shark_sonar.c` — Native C99 2D Numeric & Tabular Raster predictor (`v1.0.0`, 0-byte header causal engine).
+* `commands/eulno_shark_gears/` — Modular gear registry (`__init__.py`, `rans_codec.py`, and `g1_shark_turbo_zigzag.py` through `g11_shark_resonator.py`).
 * `docs/rfc/draft-heilos-eulno-elp8-00.xml` — Official IETF Internet-Draft specification (RFCXML v3) for the `.elp8` container format.
-* `docs/manual/` — German Functional Reference & User Guide (`EULNO_Funktionsreferenz_DE.md` & `.pdf` + visual diagrams).
+* `docs/manual/` — Functional Reference & User Guide (`EULNO_Funktionsreferenz_DE.md` & `.pdf` + visual diagrams).
 * `LICENSE` — GNU Affero General Public License v3.0 (GNU AGPLv3).
 * `NOTICE.md` — Dual-licensing terms, commercial enterprise option, and user safety notices.
 * `CONTRIBUTING.md` — Contributor License Agreement (CLA) for pull requests.
@@ -138,4 +132,3 @@ python eulno_pack.py -i archive.elp8
 * **Technical Support & Bug Reports:** Please use the **Community Tab (Discussions)** on [Hugging Face](https://huggingface.co/mccalm/eulno-compression-suite/discussions) or **Issues** on [GitHub](https://github.com/mccalm/eulno-compression-suite/issues). *No individual email support is provided for community releases.*
 * **Open-Source License:** **GNU Affero General Public License v3.0 (GNU AGPLv3)** — Free to use, study, modify, and distribute under strict copyleft terms, including network/cloud/SaaS source disclosure (Section 13). See `LICENSE` and `NOTICE.md`.
 * **Commercial Enterprise Licensing (Proprietary / Closed-Source Use):** `mccalm@outlook.de`
-

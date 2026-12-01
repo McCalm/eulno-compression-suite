@@ -1,10 +1,9 @@
-# EULNO – Deterministische Datenkompression
+
+# EULNO Shark – Deterministische Datenkompression
 
 Funktionsreferenz & Benutzerhandbuch (Functional Reference & User Guide)
 
-Verständliche Einführung mit Bildbeispielen, mathematischer Kurzfassung und praktischer CLI-Anleitung
-
-Software-Stand: EULNO Beta Engine & CLI Suite v0.9.5-beta (.elp8 / .elp3d)
+Software-Stand: EULNO Shark Engine & CLI Suite v1.3.0 (.elp8)
 
 Standardisierung: Konform zu IETF Internet-Draft draft-heilos-eulno-elp8-00
 
@@ -14,10 +13,11 @@ Projekt-Portale: https://eulno.org | Hugging Face | GitHub
 
 Lizenz: GNU Affero General Public License v3.0 (GNU AGPLv3) / Kommerzielle Enterprise-Lizenz
 
-Dokumentenstatus: Deutsche Referenzfassung (Stand: November 2026 – Basis für englische Übersetzung)
+Dokumentenstatus: Deutsche Referenzfassung (Stand: Dezember 2026 – Basis für englische Übersetzung)
 
 
 ---
+
 
 ## KAPITEL 1: DAS FUNDAMENT – VERLUSTFREIHEIT & DIE 256-STUNDEN-UHR
 
@@ -599,53 +599,73 @@ g* = argmin_{g ∈ K} C(T_g(B))
 Beim Entpacken rekonstruiert der Decoder alle Chunks anhand der gespeicherten Gang-IDs, prüft die exakte Gesamtlänge, berechnet in linearer Zeit 𝒪(|X|) den Prüf-Hash H₁ = Hash(Φ⁻¹(C)) und verifiziert in konstanter Zeit 𝒪(1) die Hash-Identität H₁ = H₀ über eine atomare Quarantäne-Datei, bevor die Ausgabedatei freigegeben wird.
 
 
+### 2.6 Ausbaustufe EULNO Shark (v1.3.0): Das 12-Gang-Getriebe (Gänge G7 bis G11 & SHARK_SONAR)
+
+Aufbauend auf den sieben geometrischen und kombinatorischen Basis-Gängen (`G0` bis `G6`) erweitert **EULNO Shark (`v1.3.0`)** das MDL-Automatikgetriebe um fünf spezialisierte Hochleistungs- und Kontext-Gänge (`G7` bis `G11`). Auch in diesen fünf Gängen gilt ausnahmslos das Grundgesetz aus Kapitel 1: **0 VRAM und 0 Fließkomma-Operationen (IEEE 754) im kritischen Vorhersage- und Entropiepfad.**
+
+- **Gang G7 – `G7_BWT_CONTEXT` (Burrows-Wheeler-Sortierer + Kontext-rANS):**
+  Gruppiert identische Zeichenumgebungen über eine statische, speicherfeste 32-KiB-Burrows-Wheeler-Transformation (`BWT`) mit nachgeschaltetem Move-To-Front (`MTF`) und zweistufigem Kontext-rANS. Ideal für schnelle Text- und Protokollverdichtung im Profil `-m fast`.
+- **Gang G8 – `G8_POCKET_AI_V63` (17-Experten-Wissens-Tetraeder Bit-Mixer):**
+  Kombiniert 17 deterministische Ganzzahl-Prädiktoren (darunter Byte↔Rang-Bijektion, Top-512-Zeichenkopplungen, 8-KiB-LZP-Langzeitgedächtnis und 2.-Ableitungs-Apex) über eine zweistufige Logit-APM-Kaskade (`eulno_shark_fast_core.c`).
+- **Gang G9 – `G9_VRAM_CARAVAN` (Optionaler 1024-Spur-GPU-Karawanen-Modus):**
+  Streng opt-in (`--use-vram`) zuschaltbares Parallel-Backend für sehr große Datenblöcke (`>= 8 MiB`). Im Standardbetrieb arbeitet EULNO vollständig ohne Grafikkarte (`0 VRAM`).
+- **Gang G10 – `G10_LOG_DEPTH_COMP` (Order-12 Log-Depth-Kaskade):**
+  Tiefgestaffelte Kontext-Kaskade bis Ordnung 12 für spezielle Analyse- und Wettbewerbsläufe.
+- **Gang G11 – `G11_SHARK_RESONATOR` + `SHARK_SONAR` (Der Alpha-Resonator & 2D-Tabellen-Prädiktor):**
+  Das Herzstück von **EULNO Shark (`v1.3.0`)** vereint zwei nativ gekoppelte C99-Kerne (`eulno_shark_resonator.c` `v7.8.0` und `eulno_shark_sonar.c` `v1.0.0`):
+  1. **32.796-Einträge-Wort- & Markup-Vault:** Erkennt wiederkehrende Wörter, XML-/HTML-Tags und Strukturmuster und bildet sie kompakt auf kurze Token-Signaturen ab.
+  2. **64D Fast Walsh-Hadamard Transform (`FWHT`) & 4-stufige APM-Kaskade:** Verarbeitet bitweise Wahrscheinlichkeiten über eine schnelle orthogonale Ganzzahl-Transformation (`FWHT`) und verfeinert sie über vier adaptive Wahrscheinlichkeitskarten (`APM`) vor dem segmentierten rANS-Entropiekodierer.
+  3. **`SHARK_SONAR` (2D-Numerik- & Tabellen-Prädiktor):** Ein kausaler 2D-Raster-Prädiktor (`Spalte × Ziffernposition`) ohne zusätzlichen Datei-Header (`0 Bytes Overhead`). Sobald in einer Tabellen- oder CSV-Zeile Spaltentrenner (`;`, `,`, `\t`, `|`, `>`, `=`) erkannt werden, sagt `SHARK_SONAR` vertikale Zahlenfolgen über Zeilengrenzen hinweg voraus – und schaltet sich auf reinem Fließtext zu 100 % verlustfrei stumm.
+
+
 ---
 
 ## Kapitel 3: Der praktische User Guide – Bedienung und Praxisbeispiele
 
-Wichtiger Hinweis vorab (Beta-Status):
 
-Bei der vorliegenden Ausgabe von EULNO handelt es sich um eine aktive Beta-Version auf dem Weg zur offiziellen ersten Hauptversion (Version 1.0). Auch wenn EULNO jeden Vorgang durch kryptografische Fingerabdrücke (Anchor Hash) und eine atomare Quarantäne-Prüfung absichert, gilt für den Einsatz im Beta-Stadium grundsätzlich: Sichere deine Originaldaten immer vorab in einem eigenen Backup und lösche Quelldateien erst dann, wenn du das erstellte .elp8-Archiv erfolgreich geprüft oder vollständig zur Probe entpackt hast (ein teilweises Entpacken einzelner Bruchstücke ist wegen der durchgehenden Hash-Prüfung bewusst nicht möglich).
+Hinweis zur Datensicherheit im Alltag:
 
-Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und die sieben Gänge von EULNO kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten oder Speichen-Teilungen kümmern. Der eingebaute MDL-Schiedsrichter übernimmt die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei, und EULNO wählt für jeden einzelnen Datenblock den optimalen Gang.
+EULNO Shark (`v1.3.0`) sichert jeden Vorgang durch einen kryptografischen SHA-512-Fingerabdruck (Anchor Hash) und eine atomare Quarantäne-Prüfung ab. Trotzdem gilt als gute Praxis für wertvolle Originale: Bewahre wichtige Quelldateien immer in einem eigenen Backup auf und lösche sie erst, wenn du das erstellte `.elp8`-Archiv erfolgreich geprüft oder zur Probe entpackt hast.
+
+Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und alle zwölf Gänge von EULNO Shark kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten, FWHT-Resonatoren oder Speichen-Teilungen kümmern. Der eingebaute MDL-Schiedsrichter übernimmt die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei oder deinen Ordner, und EULNO wählt für jeden einzelnen Datenblock den optimalen Gang.
 
 
 ### 3.1 Die vier wichtigsten Grundbefehle und Optionen im Alltag
 
-Für die tägliche Arbeit mit EULNO genügen vier selbsterklärende Hauptbefehle, die direkt über die Eingabeaufforderung (Terminal/Konsole) oder automatisiert in Skripten aufgerufen werden können:
+Für die tägliche Arbeit mit EULNO Shark genügen vier selbsterklärende Hauptbefehle, die direkt über die Eingabeaufforderung (Terminal/Konsole) oder automatisiert in Skripten aufgerufen werden können:
 
-1. Eine Datei oder einen ganzen Ordner verlustfrei packen (-c / --compress):
+1. Eine Datei oder einen ganzen Ordner verlustfrei packen (`-c` / `--compress`):
 
-python eulno_pack.py -c messdaten.bin
+`python eulno_pack.py -c messdaten.bin`
 
-Dabei liest EULNO die Quelldatei (oder einen kompletten Verzeichnisbaum) ein, berechnet vorab den kryptografischen Anchor-Hash (standardmäßig SHA-512), zerlegt die Daten in handliche Blöcke, wählt per MDL-Router automatisch den besten Gang (G0 bis G6) und schreibt das fertig gesicherte .elp8-Archiv. Mit -o ziel.elp8 lässt sich auf Wunsch ein eigener Ausgabepfad festlegen.
+Dabei liest EULNO die Quelldatei (oder einen kompletten Verzeichnisbaum inklusive leerer Unterordner) ein, berechnet vorab den kryptografischen SHA-512-Anchor-Hash, zerlegt die Daten in handliche Blöcke, wählt per MDL-Router automatisch den besten Gang (`G0` bis `G11`) und schreibt das fertig gesicherte `.elp8`-Archiv. Mit `-o ziel.elp8` lässt sich auf Wunsch ein eigener Ausgabepfad festlegen.
 
-2. Ein Archiv wieder bitgenau entpacken (-x / --extract):
+2. Ein Archiv wieder bitgenau entpacken und verifizieren (`-x` / `--extract`):
 
-python eulno_pack.py -x messdaten.elp8
+`python eulno_pack.py -x messdaten.bin.elp8`
 
-Der Entpacker liest den .elp8-Dateikopf aus, dreht alle gewählten Gänge (G0 bis G6) exakt rückwärts und prüft am Ende automatisch, ob der neu berechnete Fingerabdruck bis auf das letzte Bit mit dem gespeicherten Anchor-Hash übereinstimmt.
+Der Entpacker liest den `.elp8`-Dateikopf aus, dreht alle gewählten Gänge exakt rückwärts und prüft am Ende automatisch, ob der neu berechnete SHA-512-Fingerabdruck bis auf das letzte Bit mit dem gespeicherten Anchor-Hash übereinstimmt.
 
-3. Die Unversehrtheit eines Archivs prüfen (-t / --test):
+3. Ein Archiv mit Argon2id + XChaCha20-Poly1305 verschlüsseln (`-e` / `--encrypt`):
 
-python eulno_pack.py -t messdaten.elp8
+`python eulno_pack.py -c vertraulich.csv -e`
 
-Ideal für Backups und Langzeitarchive: EULNO durchläuft den gesamten Datenstrom im Arbeitsspeicher und gleicht den kryptografischen Fingerabdruck ab, ohne eine Zieldatei auf die Festplatte schreiben zu müssen.
+Komprimiert zuerst die Daten („Compress-then-Encrypt“) und verschlüsselt den Datenstrom anschließend nach BSI-Passwortrichtlinie (mindestens 12 Zeichen, Groß-/Kleinbuchstaben, Ziffer und Sonderzeichen) mit Argon2id und `XChaCha20-Poly1305`.
 
-4. Blick in den .elp8-Dateikopf (-i / --info):
+4. Den eingebauten 5-Stufen-Selbsttest starten (`--self-test`):
 
-python eulno_pack.py -i messdaten.elp8
+`python eulno_pack.py --self-test`
 
-Zeigt übersichtlich an, welche Protokollversion verwendet wurde, wie groß die Originaldatei ist, auf welcher Startspeiche (S₀) das Spiralrad verankert ist und welche Kompressionsrate erreicht wurde.
+Prüft in wenigen Sekunden die C99-Kerne (`G8` + `G11`), die SHA-512-Container-Integrität, die `XChaCha20-Poly1305`-Verschlüsselung, leere 0-Byte-Dateien sowie das Packen und Entpacken kompletter Verzeichnisbäume.
 
 Wichtige Zusatzschalter für Feinsteuerung & Sicherheit:
 
-- **-m max / -m turbo:** Wählt das Arbeitsprofil – „max“ (Standard) nutzt alle sieben Gänge (G0–G6), während „turbo“ auf maximale Geschwindigkeit über die Basis-Gänge (G0, G1 und G6) setzt.
-- **--hash sha512 / --hash sha256:** Legt das Prüfverfahren für den Anchor-Hash fest (Standard: SHA-512 mit 88-Byte-Header; optional SHA-256 für einen kompakten 56-Byte-Header).
-- **--key-file <schlüsseldatei>:** Versieht das Archiv mit einem zusätzlichen 64-Byte-Echtheits-Siegel (Bit-3 Origin Authentication Tag).
-- **-f (--force):** Erlaubt ausdrücklich das Überschreiben bereits vorhandener Zieldateien.
-- **--delete-source:** Löscht die Quelldatei erst dann automatisch, nachdem das erstellte .elp8-Archiv vollständig und erfolgreich geprüft wurde (im Beta-Stadium bitte nur mit zusätzlichem Backup verwenden).
-- **-v (--verbose) & --self-test:** Gibt den vollständigen hexadezimalen Fingerabdruck aus (-v) bzw. startet den eingebauten 5-stufigen Selbsttest der gesamten Engine (--self-test).
+- **`-m balanced` / `-m fast` / `-m max`:** Wählt das Arbeitsprofil – `balanced` (Standard) nutzt die 12-Gang-MDL-Engine (`G0..G8 + G11 Shark + SHARK_SONAR`), `fast` setzt auf maximale Geschwindigkeit (`G0..G7`), und `max` schaltet auf volle Tabellentiefe (`Scale 16x`).
+- **`--key-file <schlüsseldatei>`:** Versieht das Archiv mit einem zusätzlichen 64-Byte-Echtheits-Siegel (`HMAC-SHA512`, Bit-3 Origin Authentication Tag).
+- **`-f` (`--force`):** Erlaubt ausdrücklich das Überschreiben bereits vorhandener Zieldateien oder Zielordner.
+- **`--single-core` & `--use-vram`:** Begrenzt die Verarbeitung auf 1 CPU-Kern (`--single-core`) bzw. schaltet optional das GPU-VRAM-Backend `G9_VRAM_CARAVAN` (`--use-vram`) frei.
+
+
 
 ### 3.2 Praxisbeispiele: Welcher Datentyp profitiert wie?
 
@@ -684,12 +704,13 @@ Damit im Alltag weder durch Bedienungsfehler noch durch beschädigte Dateien aus
 
 ## Kapitel 4: Einordnung, Stärkenprofil & physikalische Grenzen
 
-Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von EULNO gegenüber etablierten Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression? Da sich EULNO aktuell im Beta-Stadium (v0.9.5-beta) befindet, verzichtet dieses Handbuch bewusst auf vorläufige Hardware-Geschwindigkeitstabellen und konzentriert sich stattdessen auf das strukturelle Stärkenprofil sowie die mathematischen Naturgesetze hinter jeder verlustfreien Verdichtung.
+Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von EULNO Shark (`v1.3.0`) gegenüber herkömmlichen Ein-Algorithmus-Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression?
 
 
-### 4.1 Einordnung gegenüber klassischen Packprogrammen (ZIP, GZIP, Zstd)
+### 4.1 Einordnung gegenüber klassischen Wörterbuch-Packprogrammen
 
-Klassische Allzweck-Packer wie ZIP, GZIP oder Zstandard (Zstd) sind hervorragende Werkzeuge für alltägliche Bürodateien und Texte. Sie arbeiten überwiegend nach dem sogenannten Wörterbuch-Prinzip (LZ77): Sie suchen im Datenstrom nach wiederkehrenden Zeichenketten und ersetzen Wiederholungen durch einen kurzen Verweis auf eine frühere Stelle.
+Klassische Allzweck-Packer arbeiten überwiegend nach einem einzigen festen Prinzip (meist einer gleitenden Wörterbuchsuche): Sie suchen im Datenstrom nach wiederkehrenden Zeichenketten und ersetzen Wiederholungen durch einen kurzen Verweis auf eine frühere Stelle.
+
 
 Bei strukturierten Zahlenräumen, 64-Bit-Sensorprotokollen, mehrdimensionalen Matrizen oder KI-Gewichten stößt eine reine Text-Wörterbuchsuche jedoch oft an Grenzen, weil identische Zahlen selten exakt als lange Byte-Kette wiederkehren, sondern sich sanft verändern oder in festen Taktabständen (z. B. alle 8 Bytes) liegen. Genau hier ergänzt EULNO die klassische Welt:
 

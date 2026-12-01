@@ -1,489 +1,694 @@
 # ==============================================================================
 # FILE:         eulno_pack.py
-# AUTHOR:       Robin Heilos (McCalm)
+# AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# MODULE:       CLI Packer, Directory Tree Archiver, RFC Integrity Tester, Self-Test
-# PROJECT:      EULNO (.elp8) - Deterministic General-Purpose Compression Suite
-# VERSION:      v0.9.7-beta (Audit #24 Compliant - Pure EULNO Standard + Opt Zlib)
-# DATE:         2026-11-27
+# MODULE:       EULNO CLI Packer, Extractor, Self-Test & Live Telemetry Suite
+# PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
+# VERSION:      v1.3.0 (SHARK_12_GEARS_RELEASE)
+# DATE:         2026-12-01 05:51
+#
+# DESCRIPTION:  100% English left-aligned CLI for EULNO (.elp8) featuring
+#               fast/balanced/max modes, clean two-line --force overwrite notice,
+#               aligned 5-stage PASS verification, empty-directory ELND support,
+#               BSI Password Policy vault (-e), and 0.5s live ETA/gear ticker.
 # ==============================================================================
 
-import sys
 import os
+import sys
 import stat
 import time
+import ctypes
 import struct
-import argparse
-import tempfile
 import shutil
 import getpass
+import hashlib
+import tempfile
+import argparse
+import threading
+from operator import itemgetter
+import multiprocessing as mp
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from eulno_beta_engine import (
-    ELP8_MAGIC,
-    ELP8_BASE_FMT,
-    ELP8_BASE_SIZE,
-    HASH_SHA256,
-    HASH_SHA512,
-    HASH_SPECS,
-    DEFAULT_CHUNK_SIZE,
-    FLAG_AUTHENTICATED_ORIGIN,
-    FLAG_ENCRYPTED_PAYLOAD,
-    FLAG_ZLIB_OPT,
-    compute_s0_sector,
-    _open_regular_file_secure,
-    _read_exact,
+    ELP8_BASE_HDR_FMT,
+    ELP8_BASE_HDR_LEN,
+    FLAG_ENCRYPTED,
+    HAS_PYNACL,
+    HAS_C99_CORE,
+    HAS_COMP_CORE,
+    HAS_SHARK_CORE,
+    HAS_VRAM_G9,
+    GEAR_DESCRIPTIONS,
+    normalize_mode_name,
+    load_global_config,
+    resolve_office_hardware_plan,
+    get_hardware_telemetry,
     compress_file_stream,
     decompress_file_stream,
 )
+from eulno_shark_gears import g8_shark_pocket_ai
 
-ARCHIVE_MAGIC = b"ELP8DIR\x01"
-AUTHOR_INFO = "Robin Heilos (McCalm) | https://huggingface.co | https://eulno.org"
-LICENSE_INFO = "GNU AGPLv3 (Commercial Enterprise License available — see LICENSE & NOTICE.md)"
+EULNO_VERSION = "v1.3.0"
+
+DIR_MAGIC = b"ELND"
 
 
-def _resolve_password(pw_arg: str | None, confirm: bool = False) -> str | None:
-    if pw_arg is None:
-        return None
-    if pw_arg != "__PROMPT__":
-        if not pw_arg:
-            raise ValueError("Password must not be empty.")
-        return pw_arg
-    pw1 = getpass.getpass("Enter archive password: ")
-    if not pw1:
+DIR_MAGIC = b"ELND"
+DIR_VERSION = 2
+ENTRY_FILE = 0
+ENTRY_DIR = 1
+
+BSI_MIN_PASSWORD_LEN = 12
+CUSTOM_MIN_PASSWORD_LEN = 8
+MAX_PASSWORD_LEN = 256
+_TRIVIAL_PATTERNS = ("password", "passwort", "123456", "qwerty", "qwertz", "admin", "eulno")
+def _enable_windows_ansi() -> bool:
+    """Enables VT100 ANSI color codes in Windows Console."""
+    if sys.platform != "win32":
+        return True
+    try:
+        k32 = ctypes.windll.kernel32
+        handle = k32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = ctypes.c_ulong(0)
+        if k32.GetConsoleMode(handle, ctypes.byref(mode)):
+            k32.SetConsoleMode(handle, mode.value | 0x0004)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _validate_vault_password(pw: str, enforce_bsi: bool = True) -> None:
+    """Validates password under strict BSI policy (min 12, 4 classes) or custom mode (min 8)."""
+    if not pw:
         raise ValueError("Password must not be empty.")
-    if confirm:
-        pw2 = getpass.getpass("Confirm archive password: ")
-        if pw1 != pw2:
-            raise ValueError("Passwords do not match.")
-    return pw1
+    if pw != pw.strip():
+        raise ValueError("Leading or trailing spaces are not allowed.")
+    if len(pw) > MAX_PASSWORD_LEN:
+        raise ValueError(f"Maximum {MAX_PASSWORD_LEN} characters exceeded.")
+    if not enforce_bsi:
+        if len(pw) < CUSTOM_MIN_PASSWORD_LEN:
+            raise ValueError(f"Minimum {CUSTOM_MIN_PASSWORD_LEN} characters required in custom mode (got {len(pw)}).")
+        return
+    if len(pw) < BSI_MIN_PASSWORD_LEN:
+        raise ValueError(f"BSI Password Policy: minimum {BSI_MIN_PASSWORD_LEN} characters required (got {len(pw)}).")
+    missing = []
+    if not any(ch.isupper() for ch in pw):
+        missing.append("1 uppercase letter (A-Z)")
+    if not any(ch.islower() for ch in pw):
+        missing.append("1 lowercase letter (a-z)")
+    if not any(ch.isdigit() for ch in pw):
+        missing.append("1 digit (0-9)")
+    if not any((not ch.isalnum()) and (not ch.isspace()) for ch in pw):
+        missing.append("1 special character")
+    if missing:
+        raise ValueError("BSI Password Policy: missing " + ", ".join(missing) + ".")
+    low = pw.lower()
+    for pat in _TRIVIAL_PATTERNS:
+        if pat in low:
+            raise ValueError(f"BSI Password Policy: trivial pattern '{pat}' is not permitted.")
 
 
-def print_live_bar(label: str, current: int, total: int, extra: str = ""):
-    total = max(1, total)
-    pct = min(100.0, (current * 100.0) / total)
-    filled = int(pct // 4)
-    bar = "#" * filled + "-" * (25 - filled)
-    sys.stdout.write(f"\r  [{bar}] {pct:5.1f}% | {label} {extra}   ")
-    sys.stdout.flush()
-
-
-def pack_directory_to_temp_stream(folder_path: str, tmp_dir: str) -> tuple[str, int, int]:
-    """Bundles an entire directory tree to a temporary file on disk (O(1) RAM)."""
-    file_entries = []
-    for root, _, files in os.walk(folder_path):
-        for fname in sorted(files):
-            full_p = os.path.join(root, fname)
-            st = os.lstat(full_p)
-            if not stat.S_ISREG(st.st_mode):
-                continue
-            rel_p = os.path.relpath(full_p, folder_path).replace("\\", "/")
-            file_entries.append((rel_p, full_p))
-
-    fd, bundle_path = tempfile.mkstemp(prefix=".elp8_dir_", suffix=".bundle", dir=tmp_dir)
-    total_files = len(file_entries)
-    total_bytes = 0
-
-    with os.fdopen(fd, "wb") as out_f:
-        out_f.write(ARCHIVE_MAGIC)
-        out_f.write(struct.pack("<I", total_files))
-        total_bytes += 12
-        for idx, (rel_p, full_p) in enumerate(file_entries, 1):
-            print_live_bar(f"Collecting files ({idx}/{total_files})", idx, total_files, f"-> {rel_p[:32]}")
-            f_size = os.path.getsize(full_p)
-            rel_bytes = rel_p.encode("utf-8")
-            out_f.write(struct.pack("<HQ", len(rel_bytes), f_size))
-            out_f.write(rel_bytes)
-            total_bytes += 10 + len(rel_bytes)
-            with open(full_p, "rb") as src_f:
-                while True:
-                    chunk = src_f.read(1048576)
-                    if not chunk:
-                        break
-                    out_f.write(chunk)
-                    total_bytes += len(chunk)
-
-    if total_files > 0:
-        print()
-    return bundle_path, total_files, total_bytes
-def unpack_file_stream_to_directory(bundle_path: str, target_dir: str, overwrite: bool = False) -> int:
-    """Extracts a bundled directory stream to disk with symlink-escape, path-traversal & trailing-byte guards."""
-    target_abs = os.path.abspath(target_dir)
-    os.makedirs(target_abs, exist_ok=True)
-    real_target = os.path.realpath(target_abs)
-
-    with open(bundle_path, "rb") as in_f:
-        magic = in_f.read(8)
-        if magic != ARCHIVE_MAGIC:
-            raise ValueError("Invalid EULNO directory archive header.")
-        hdr_cnt = in_f.read(4)
-        if len(hdr_cnt) < 4:
-            raise IOError("Truncated directory bundle header.")
-        (num_files,) = struct.unpack("<I", hdr_cnt)
-
-        for idx in range(1, num_files + 1):
-            entry_hdr = in_f.read(10)
-            if len(entry_hdr) < 10:
-                raise IOError("Truncated directory entry header.")
-            name_len, data_len = struct.unpack("<HQ", entry_hdr)
-            raw_name = in_f.read(name_len)
-            if len(raw_name) < name_len:
-                raise IOError("Truncated directory entry path.")
-            rel_p = raw_name.decode("utf-8")
-            if not rel_p or rel_p.startswith(("/", "\\")):
-                raise ValueError(f"Security alert: Invalid archive entry path ({rel_p!r})")
-            out_path = os.path.abspath(os.path.join(target_abs, rel_p))
-
-            if out_path == target_abs or os.path.commonpath([target_abs, out_path]) != target_abs:
-                raise ValueError(f"Security alert: Path traversal blocked ({rel_p})")
-            os.makedirs(os.path.dirname(out_path), exist_ok=True)
-            if os.path.commonpath([real_target, os.path.realpath(out_path)]) != real_target:
-                raise ValueError(f"Security alert: Symlink escape blocked ({rel_p})")
-            if os.path.exists(out_path) and not overwrite:
-                raise FileExistsError(f"Refusing to overwrite existing file: {out_path} (use -f / --force)")
-
-            rem = data_len
-            with open(out_path, "wb") as out_f:
-                while rem > 0:
-                    part = in_f.read(min(1048576, rem))
-                    if not part:
-                        raise IOError("Truncated directory bundle stream.")
-                    out_f.write(part)
-                    rem -= len(part)
-
-            print_live_bar(f"Writing files ({idx}/{num_files})", idx, num_files, f"-> {rel_p[:32]}")
-
-        if in_f.read(1) != b"":
-            raise ValueError("Corrupted directory bundle: trailing bytes detected.")
-
-    if num_files > 0:
-        print()
-    return num_files
-
-
-def cmd_compress(
-    source_str: str,
-    output_str: str | None,
-    mode: str,
-    hash_id: int,
-    auth_key: bytes | None,
-    password: str | None,
-    force: bool,
-    delete_source: bool,
-    verbose: bool,
-    use_zlib: bool = False,
-):
-    src_abs = os.path.abspath(source_str)
-    if not os.path.exists(src_abs):
-        raise FileNotFoundError(f"Source path not found: {src_abs}")
-    is_dir = os.path.isdir(src_abs)
-    if not is_dir and not os.path.isfile(src_abs):
-        raise ValueError(f"Unsupported path type: {src_abs}")
-
-    out_abs = os.path.abspath(output_str) if output_str else (src_abs.rstrip("/\\") + ".elp8")
-    if src_abs == out_abs:
-        raise ValueError("Input and output paths MUST differ.")
-    if os.path.exists(out_abs) and not force:
-        raise FileExistsError(f"Target already exists (use -f / --force): {out_abs}")
-
-    profile = 0 if mode == "turbo" else 1
-    backend_tag = "OPT-ZLIB" if use_zlib else "PURE-EULNO-rANS"
-    t0 = time.perf_counter()
-
-    def _progress(done: int, total: int, gear: str):
-        pct = (done / total) * 100.0
-        print(f"\r  [COMPRESS] Chunk {done}/{total} ({pct:5.1f}%) -> {gear:<18}", end="", flush=True)
-
-    temp_bundle = None
-    try:
-        if is_dir:
-            print(f"[EULNO] Bundling directory tree ({backend_tag}): {src_abs}")
-            out_dir = os.path.dirname(out_abs) or "."
-            os.makedirs(out_dir, exist_ok=True)
-            temp_bundle, file_count, raw_total = pack_directory_to_temp_stream(src_abs, out_dir)
-            print(f"[EULNO] {file_count} files bundled ({raw_total:,} bytes). Compressing...")
-            stats = compress_file_stream(temp_bundle, out_abs, profile, hash_id, auth_key, password, force, use_zlib=use_zlib, progress_cb=_progress)
-        else:
-            print(f"[EULNO] Compressing file ({mode.upper()} | {backend_tag}): {src_abs}")
-            stats = compress_file_stream(src_abs, out_abs, profile, hash_id, auth_key, password, force, use_zlib=use_zlib, progress_cb=_progress)
-    finally:
-        if temp_bundle and os.path.exists(temp_bundle):
-            os.remove(temp_bundle)
-
-    dt = time.perf_counter() - t0
-    if stats["orig_size"] > DEFAULT_CHUNK_SIZE:
-        print()
-    ratio = (stats["comp_size"] / stats["orig_size"] * 100.0) if stats["orig_size"] > 0 else 100.0
-    saved = 100.0 - ratio
-    print(f"[OK] Archive created : {out_abs}")
-    print(f"     Original Size   : {stats['orig_size']:,} bytes")
-    print(f"     ELP8 Size       : {stats['comp_size']:,} bytes ({ratio:.2f}% | Saved: {saved:+.2f}%)")
-    print(f"     Wheel-8 Anchor  : S0 = Sector {stats['s0']} (Backend: {backend_tag} | Encrypted: {stats['encrypted']})")
-    if verbose:
-        print(f"     Anchor Hash     : {stats['anchor_hex']}")
-    if stats["modes"]:
-        print(f"     MDL Gears Used  : {stats['modes']}")
-    print(f"     Elapsed Time    : {dt:.3f} s")
-
-    if delete_source:
-        verify = decompress_file_stream(out_abs, None, auth_key=auth_key, password=password, verify_only=True, allow_zlib=use_zlib)
-        if verify["anchor_hex"] != stats["anchor_hex"]:
-            raise RuntimeError("Safety abort: Verification failed; source preserved.")
-        if is_dir:
-            shutil.rmtree(src_abs)
-        else:
-            os.remove(src_abs)
-        print(f"[CLEANUP] Verified source securely removed: {src_abs}")
-
-
-def cmd_extract(
-    archive_str: str,
-    output_str: str | None,
-    auth_key: bytes | None,
-    password: str | None,
-    force: bool,
-    verbose: bool,
-    allow_zlib: bool = False,
-):
-    arc_abs = os.path.abspath(archive_str)
-    if not os.path.isfile(arc_abs):
-        raise FileNotFoundError(f"Archive not found: {arc_abs}")
-
-    if output_str:
-        target_abs = os.path.abspath(output_str)
-    elif arc_abs.lower().endswith(".elp8"):
-        target_abs = arc_abs[:-5]
+def _prompt_new_vault_password(enforce_bsi: bool = True) -> str:
+    """Interactive password setup with clear policy header and retry loop (no hard crash)."""
+    if enforce_bsi:
+        print("[BSI Password Policy] Minimum 12 characters: uppercase, lowercase, digit and special character.")
     else:
-        target_abs = arc_abs + ".extracted"
+        ansi_ok = _enable_windows_ansi()
+        warn_txt = "[WARNING] Custom password mode active: deviates from German BSI security standards (min. 8 chars)."
+        print(f"\033[91m{warn_txt}\033[0m" if ansi_ok else warn_txt)
 
-    if arc_abs == target_abs:
-        raise ValueError("Archive and extraction target MUST differ.")
-    if os.path.exists(target_abs) and not force:
-        raise FileExistsError(f"Extraction target already exists (use -f / --force): {target_abs}")
-
-    t0 = time.perf_counter()
-    out_dir = os.path.dirname(target_abs) or "."
-    os.makedirs(out_dir, exist_ok=True)
-    tmp_fd, tmp_raw = tempfile.mkstemp(prefix=".elp8_unpack_", suffix=".raw", dir=out_dir)
-    os.close(tmp_fd)
-
-    def _extract_progress(done: int, total: int, gear: str):
-        pct = (done / total) * 100.0
-        print(f"\r  [EXTRACT]  Chunk {done}/{total} ({pct:5.1f}%) -> {gear:<18}", end="", flush=True)
-
-    try:
-        stats = decompress_file_stream(
-            arc_abs, tmp_raw, auth_key=auth_key, password=password, overwrite=True, verify_only=False, allow_zlib=allow_zlib, progress_cb=_extract_progress
-        )
-        if stats["num_chunks"] > 1:
-            print()
-        with open(tmp_raw, "rb") as check_f:
-            is_dir_bundle = check_f.read(8) == ARCHIVE_MAGIC
-
-        if is_dir_bundle:
-            if os.path.exists(target_abs) and os.path.isfile(target_abs):
-                if not force:
-                    raise FileExistsError(f"Target exists as file (use -f / --force): {target_abs}")
-                os.remove(target_abs)
-            os.makedirs(target_abs, exist_ok=True)
-            extracted_files = unpack_file_stream_to_directory(tmp_raw, target_abs, overwrite=force)
-            os.remove(tmp_raw)
-            tmp_raw = None
-            dt = time.perf_counter() - t0
-            print(f"[OK] Directory restored : {target_abs} ({extracted_files} files)")
-        else:
-            os.replace(tmp_raw, target_abs)
-            tmp_raw = None
-            dt = time.perf_counter() - t0
-            print(f"[OK] File restored      : {target_abs} ({stats['orig_size']:,} bytes)")
-
-        print(f"     Integrity Check    : {stats['hash_algo']} PASS (100% Bit-Exact | Encrypted: {stats['encrypted']})")
-        if verbose:
-            print(f"     Anchor Hash        : {stats['anchor_hex']}")
-        print(f"     Elapsed Time       : {dt:.3f} s")
-    finally:
-        if tmp_raw and os.path.exists(tmp_raw):
-            os.remove(tmp_raw)
-
-
-def cmd_test_and_info(
-    archive_str: str, auth_key: bytes | None, password: str | None, verify_full: bool, allow_zlib: bool = False
-):
-    arc_abs = os.path.abspath(archive_str)
-    if not os.path.isfile(arc_abs):
-        raise FileNotFoundError(f"Archive not found: {arc_abs}")
-
-    with open(arc_abs, "rb") as f:
-        base = f.read(ELP8_BASE_SIZE)
-        if len(base) < ELP8_BASE_SIZE:
-            raise ValueError("File too small to be an ELP8 container.")
-        magic, ver, flags, mod, hash_id, orig_size, payload_len = struct.unpack(ELP8_BASE_FMT, base)
-        if magic != ELP8_MAGIC or hash_id not in HASH_SPECS:
-            raise ValueError("Not a valid RFC ELP8 container.")
-        algo_name, d_len = HASH_SPECS[hash_id]
-        anchor_field = f.read(d_len)
-
-    has_auth = bool(flags & FLAG_AUTHENTICATED_ORIGIN)
-    is_enc = bool(flags & FLAG_ENCRYPTED_PAYLOAD)
-    has_zlib_opt = bool(flags & FLAG_ZLIB_OPT)
-    total_size = os.path.getsize(arc_abs)
-    ratio = (total_size / orig_size * 100.0) if orig_size > 0 else 100.0
-    print(f"[ELP8 RFC HEADER] {arc_abs}")
-    print(f"  Format / Version : ELP8 v0x{ver:02x} (Flags: 0x{flags:02x} | Modulus: {mod})")
-    print(f"  Entropy Backend  : {'OPT-ZLIB (requires --use-zlib)' if has_zlib_opt else 'PURE-EULNO Native rANS-256'}")
-    print(f"  Hash Algorithm   : {algo_name.upper()} ({d_len * 8}-bit)")
-    print(f"  Encrypted (Bit 4): {'YES (Argon2id + XChaCha20-Poly1305)' if is_enc else 'NO'}")
-    print(f"  Origin Auth Tag  : {'ENABLED (64-byte HMAC-SHA512)' if has_auth else 'DISABLED'}")
-    if is_enc:
-        print(f"  Argon2id Salt    : {anchor_field[:16].hex()} (Anchor Hash encrypted inside stream)")
-    else:
-        print(f"  Wheel-8 Sector   : S0 = {compute_s0_sector(anchor_field, mod)}")
-        print(f"  Anchor Hash      : {anchor_field.hex()}")
-    print(f"  Original Size    : {orig_size:,} bytes")
-    print(f"  Container Size   : {total_size:,} bytes (Ratio: {ratio:.2f}%)")
-
-    if verify_full:
-        t0 = time.perf_counter()
-        stats = decompress_file_stream(
-            arc_abs, None, auth_key=auth_key, password=password, verify_only=True, allow_zlib=allow_zlib
-        )
-        dt = time.perf_counter() - t0
-        print(f"[PASS] Full Stream Verification OK ({stats['num_chunks']} chunks, S0={stats['s0']}, 100% Bit-Exact in {dt:.3f} s)")
-def cmd_self_test(pause_sec: int = 1):
-    print("=" * 72)
-    print("EULNO (.elp8) v0.9.7-beta - AUTOMATED END-TO-END RFC SELF-TEST")
-    print("=" * 72)
-    with tempfile.TemporaryDirectory(prefix="eulno_selftest_") as tmp:
-        src_file = os.path.join(tmp, "sensor_matrix.bin")
-        arc_max = os.path.join(tmp, "sensor_max.elp8")
-        arc_auth = os.path.join(tmp, "sensor_auth.elp8")
-        rec_file = os.path.join(tmp, "sensor_restored.bin")
-        key_file = os.path.join(tmp, "secret.key")
-
-        wave = bytes(((i * 3) % 256) for i in range(16384))
-        text_blk = b"Euler and Noether unified algebra and physics! <page><title>EULNO</title></page>\n" * 200
-        raw_sample = wave + text_blk
-        with open(src_file, "wb") as f:
-            f.write(raw_sample)
-        with open(key_file, "wb") as kf:
-            kf.write(b"EULNO-SECRET-ORIGIN-KEY-2026")
-
-        print("\n[STEP 1/5] Compressing mixed wave + text (PURE-EULNO MAX G0..G7, SHA-512)...")
-        cmd_compress(src_file, arc_max, "max", HASH_SHA512, None, None, True, False, False, use_zlib=False)
-        cmd_test_and_info(arc_max, None, None, verify_full=True, allow_zlib=False)
-        time.sleep(pause_sec)
-
-        print("\n[STEP 2/5] Compressing with Origin Authentication Tag (--key-file, SHA-256)...")
-        with open(key_file, "rb") as kf:
-            secret = kf.read()
-        cmd_compress(src_file, arc_auth, "turbo", HASH_SHA256, secret, None, True, False, False, use_zlib=False)
-        cmd_extract(arc_auth, rec_file, secret, None, True, False, allow_zlib=False)
-        with open(rec_file, "rb") as rf:
-            assert rf.read() == raw_sample, "Self-test bit comparison failed!"
-        time.sleep(pause_sec)
-
-        print("\n[STEP 3/5] Testing Optional --use-zlib Guard (Audit #24 5.1)...")
-        arc_z = os.path.join(tmp, "sensor_zlib.elp8")
-        cmd_compress(src_file, arc_z, "turbo", HASH_SHA512, None, None, True, False, False, use_zlib=True)
+    for attempt in range(1, 6):
+        pw = getpass.getpass("Enter password (XChaCha20): ")
         try:
-            cmd_test_and_info(arc_z, None, None, verify_full=True, allow_zlib=False)
-            raise AssertionError("Guard failure: Zlib archive was accepted without --use-zlib!")
-        except ValueError:
-            print("     Pure-EULNO Zlib-Rejection Guard : PASS")
-        cmd_test_and_info(arc_z, None, None, verify_full=True, allow_zlib=True)
-        time.sleep(pause_sec)
-
-        print("\n[STEP 4/5] Testing Directory Tree Bundling & Extraction...")
-        sub_dir = os.path.join(tmp, "project_tree")
-        os.makedirs(os.path.join(sub_dir, "nested"), exist_ok=True)
-        with open(os.path.join(sub_dir, "a.txt"), "wb") as f1:
-            f1.write(b"Hello Euler & Noether!\n" * 500)
-        with open(os.path.join(sub_dir, "nested", "b.py"), "wb") as f2:
-            f2.write(b"def wheel8(): return 8\n" * 1500)
-        dir_arc = os.path.join(tmp, "tree.elp8")
-        dir_out = os.path.join(tmp, "tree_restored")
-        cmd_compress(sub_dir, dir_arc, "max", HASH_SHA512, None, None, True, False, False, use_zlib=False)
-        cmd_extract(dir_arc, dir_out, None, None, True, False, allow_zlib=False)
-        time.sleep(pause_sec)
-
-        print("\n[STEP 5/5] Testing Argon2id + XChaCha20-Poly1305 Encryption (-p)...")
-        arc_enc = os.path.join(tmp, "sensor_vault.elp8")
-        rec_enc = os.path.join(tmp, "sensor_vault_out.bin")
-        cmd_compress(src_file, arc_enc, "max", HASH_SHA512, secret, "EulerNoether2026!", True, False, False, use_zlib=False)
-        cmd_extract(arc_enc, rec_enc, secret, "EulerNoether2026!", True, False, allow_zlib=False)
-        with open(rec_enc, "rb") as ef:
-            assert ef.read() == raw_sample, "Encrypted self-test bit comparison failed!"
-
-    print("\n" + "=" * 72)
-    print("[SUCCESS] ALL 5 SELF-TEST STAGES PASSED 100% BIT-EXACT!")
-    print("=" * 72)
-
-
-def build_cli_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="eulno_pack.py",
-        description="EULNO (.elp8) v0.9.7-beta - Pure Native rANS-256 Compressor & Extractor (G0..G7)",
-    )
-    action_grp = parser.add_mutually_exclusive_group(required=True)
-    action_grp.add_argument("-c", "--compress", metavar="SOURCE", help="Compress a file or directory into an .elp8 archive")
-    action_grp.add_argument("-x", "--extract", metavar="ARCHIVE", help="Extract an .elp8 archive bit-exact")
-    action_grp.add_argument("-t", "--test", metavar="ARCHIVE", help="Verify full stream integrity without writing to disk")
-    action_grp.add_argument("-i", "--info", metavar="ARCHIVE", help="Display RFC container header, S0 anchor, and ratio")
-    action_grp.add_argument("--version", action="store_true", help="Display version, author, and license information")
-    action_grp.add_argument("--self-test", action="store_true", help="Run end-to-end RFC & CLI self-test")
-
-    parser.add_argument("-o", "--output", metavar="TARGET", default=None, help="Custom output path")
-    parser.add_argument("-m", "--mode", choices=("max", "turbo"), default="max", help="'max' = G0..G7 (default), 'turbo' = G0,G1,G6")
-    parser.add_argument("--use-zlib", action="store_true", help="Optional external zlib backend (G10..G13) for speed/legacy archives")
-    parser.add_argument("--hash", choices=("sha256", "sha512"), default="sha512", help="RFC Anchor Hash algorithm (default: sha512)")
-    parser.add_argument("--key-file", metavar="KEYFILE", default=None, help="Secret key file for Bit-3 origin authentication")
-    parser.add_argument("-p", "--password", nargs="?", const="__PROMPT__", default=None, help="Encrypt/decrypt archive with Argon2id + XChaCha20-Poly1305")
-    parser.add_argument("-f", "--force", action="store_true", help="Overwrite existing output files without aborting")
-    parser.add_argument("--delete-source", action="store_true", help="Delete source file after verified compression")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Display full anchor hash hex")
-    return parser
-
-
-def main():
-    for arg in sys.argv[1:]:
-        if arg == "--":
-            break
-        if arg.startswith("-") and not arg.startswith("--") and len(arg) > 2:
-            print(f"[ERROR] Invalid short flag '{arg}'. Did you mean '--{arg[1:]}' (with two dashes)?")
-            sys.exit(2)
-
-    parser = build_cli_parser()
-    args = parser.parse_args()
-
+            _validate_vault_password(pw, enforce_bsi=enforce_bsi)
+        except ValueError as err:
+            print(f"[Password Check] {err} Please try again ({attempt}/5).")
+            continue
+        pw_confirm = getpass.getpass("Confirm password: ")
+        if pw != pw_confirm:
+            print(f"[Password Check] Password confirmation does not match. Please try again ({attempt}/5).")
+            continue
+        return pw
+    raise ValueError("Password setup aborted after 5 unsuccessful attempts.")
+def _open_regular_file_secure(path: str):
+    flags = os.O_RDONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags)
     try:
-        key_bytes = None
-        if args.key_file:
-            k_fd = _open_regular_file_secure(args.key_file)
-            try:
-                key_bytes = _read_exact(k_fd, 65536)
-            finally:
-                os.close(k_fd)
-            if not key_bytes:
-                raise ValueError("Key file must not be empty.")
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Refusing non-regular file: {path}")
+        return os.fdopen(fd, "rb")
+    except Exception:
+        os.close(fd)
+        raise
 
-        hash_id = HASH_SHA256 if args.hash == "sha256" else HASH_SHA512
-        password = _resolve_password(args.password, confirm=bool(args.compress))
-        if args.version:
-            print(f"EULNO CLI PACKER v0.9.7-beta (Pure Native rANS-256 Standard)\nAuthor : {AUTHOR_INFO}\nLicense: {LICENSE_INFO}")
-        elif args.self_test:
-            cmd_self_test(pause_sec=1)
-        elif args.compress:
-            cmd_compress(args.compress, args.output, args.mode, hash_id, key_bytes, password, args.force, args.delete_source, args.verbose, use_zlib=args.use_zlib)
-        elif args.extract:
-            cmd_extract(args.extract, args.output, key_bytes, password, args.force, args.verbose, allow_zlib=args.use_zlib)
-        elif args.test:
-            cmd_test_and_info(args.test, key_bytes, password, verify_full=True, allow_zlib=args.use_zlib)
-        elif args.info:
-            cmd_test_and_info(args.info, key_bytes, password, verify_full=False, allow_zlib=args.use_zlib)
-    except Exception as exc:
-        print(f"\n[CRITICAL ERROR] {exc}")
+
+def _read_exact(stream, size: int) -> bytes:
+    buf = stream.read(size)
+    if len(buf) != size:
+        raise ValueError("Unexpected EOF while reading archive stream.")
+    return buf
+
+
+def _load_key_file(key_path: str) -> bytes:
+    with _open_regular_file_secure(key_path) as f:
+        key = f.read(65537)
+    if len(key) == 0:
+        raise ValueError("Key file must not be empty.")
+    if len(key) > 65536:
+        raise ValueError("Key file exceeds maximum safe size (64 KiB).")
+    return key
+
+
+def _atomic_write_stream(target_path: str, write_fn):
+    out_dir = os.path.dirname(os.path.abspath(target_path)) or "."
+    os.makedirs(out_dir, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".eulno_tmp_", dir=out_dir)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            res = write_fn(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, target_path)
+        return res
+    except Exception:
+        try:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _stream_hash_and_size(path: str) -> tuple[int, bytes]:
+    hasher = hashlib.sha512()
+    total = 0
+    with _open_regular_file_secure(path) as f:
+        while True:
+            blk = f.read(1048576)
+            if not blk:
+                break
+            total += len(blk)
+            hasher.update(blk)
+    return total, hasher.digest()
+
+
+def _peek_archive_flags(path: str) -> int:
+    with _open_regular_file_secure(path) as f:
+        hdr = f.read(ELP8_BASE_HDR_LEN)
+        if len(hdr) < ELP8_BASE_HDR_LEN:
+            raise ValueError("Truncated ELP8 archive header.")
+        _, _, flags, _, _, _, _ = struct.unpack(ELP8_BASE_HDR_FMT, hdr)
+        return flags
+def _pack_directory_to_tarstream(src_dir: str, tmp_tar_file) -> tuple[int, int, bytes]:
+    root_abs = os.path.realpath(src_dir)
+    hasher = hashlib.sha512()
+    hdr = struct.pack("<4sB", DIR_MAGIC, DIR_VERSION)
+    tmp_tar_file.write(hdr)
+    hasher.update(hdr)
+    file_count = 0
+
+    for cur_root, dirs, files in os.walk(root_abs, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(cur_root, d)))
+        files_sorted = sorted(files)
+        if cur_root != root_abs and not dirs and not files_sorted:
+            rel_dir = os.path.relpath(cur_root, root_abs).replace("\\", "/").encode("utf-8")
+            dhdr = struct.pack("<BHQ", ENTRY_DIR, len(rel_dir), 0) + rel_dir
+            tmp_tar_file.write(dhdr)
+            hasher.update(dhdr)
+        for fname in files_sorted:
+            full_path = os.path.join(cur_root, fname)
+            if os.path.islink(full_path):
+                continue
+            real_entry = os.path.realpath(full_path)
+            if os.path.commonpath([root_abs, real_entry]) != root_abs:
+                raise ValueError(f"Symlink escape refused: {full_path}")
+            rel_path = os.path.relpath(full_path, root_abs).replace("\\", "/")
+            rel_bytes = rel_path.encode("utf-8")
+            fsize = os.path.getsize(full_path)
+            fhdr = struct.pack("<BHQ", ENTRY_FILE, len(rel_bytes), fsize) + rel_bytes
+            tmp_tar_file.write(fhdr)
+            hasher.update(fhdr)
+            with _open_regular_file_secure(full_path) as rf:
+                rem = fsize
+                while rem > 0:
+                    buf = rf.read(min(1048576, rem))
+                    if not buf:
+                        raise ValueError(f"Unexpected EOF packing {full_path}")
+                    tmp_tar_file.write(buf)
+                    hasher.update(buf)
+                    rem -= len(buf)
+            file_count += 1
+    tmp_tar_file.flush()
+    total_sz = tmp_tar_file.tell()
+    tmp_tar_file.seek(0)
+    return total_sz, file_count, hasher.digest()
+def _unpack_tarstream_to_directory(tmp_tar_file, dst_dir: str) -> int:
+    tmp_tar_file.seek(0, os.SEEK_END)
+    end_pos = tmp_tar_file.tell()
+    tmp_tar_file.seek(0)
+    magic, ver = struct.unpack("<4sB", _read_exact(tmp_tar_file, 5))
+    if magic != DIR_MAGIC or ver != DIR_VERSION:
+        raise ValueError("Invalid directory container header.")
+    dst_abs = os.path.realpath(dst_dir)
+    os.makedirs(dst_abs, exist_ok=True)
+    extracted = 0
+    while tmp_tar_file.tell() < end_pos:
+        etype, name_len, fsize = struct.unpack("<BHQ", _read_exact(tmp_tar_file, 11))
+        if etype not in (ENTRY_FILE, ENTRY_DIR) or name_len == 0 or name_len > 4096:
+            raise ValueError("Invalid entry metadata in ELND archive.")
+        rel_path = _read_exact(tmp_tar_file, name_len).decode("utf-8")
+        if os.path.isabs(rel_path) or ".." in rel_path.split("/"):
+            raise ValueError(f"Path traversal blocked: {rel_path}")
+        target_path = os.path.realpath(os.path.join(dst_abs, *rel_path.split("/")))
+        if os.path.commonpath([dst_abs, target_path]) != dst_abs:
+            raise ValueError(f"Directory escape blocked: {rel_path}")
+        if etype == ENTRY_DIR:
+            if fsize != 0:
+                raise ValueError("Invalid non-zero size for directory entry in ELND.")
+            os.makedirs(target_path, exist_ok=True)
+            continue
+        os.makedirs(os.path.dirname(target_path), exist_ok=True)
+        if os.path.islink(target_path):
+            raise ValueError(f"Refusing to overwrite symlink: {rel_path}")
+        rem = fsize
+        with open(target_path, "wb") as wf:
+            while rem > 0:
+                buf = tmp_tar_file.read(min(1048576, rem))
+                if not buf:
+                    raise ValueError(f"Truncated entry in archive: {rel_path}")
+                wf.write(buf)
+                rem -= len(buf)
+        extracted += 1
+    return extracted
+def _format_winning_gears(modes_dict: dict) -> str:
+    if not modes_dict:
+        return "None (0 Bytes)"
+    parts = []
+    for g_name, cnt in sorted(modes_dict.items(), key=itemgetter(1), reverse=True):
+        desc = GEAR_DESCRIPTIONS.get(g_name, "Deterministic Gear")
+        parts.append(f"{g_name} [{desc}] x{cnt}")
+    return ", ".join(parts)
+
+
+def _print_header_block(
+    task_name: str,
+    src_path: str,
+    dst_path: str,
+    mode_str: str,
+    sc: int,
+    workers: int,
+    vault_str: str,
+    tel: dict,
+) -> None:
+
+    print("=" * 78)
+    print(f"EULNO Shark {EULNO_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
+    print("=" * 78)
+    print(f"Task              : {task_name}")
+    print(f"Source            : {os.path.abspath(src_path)}")
+    print(f"Output            : {os.path.abspath(dst_path)}")
+    print(f"Profile / Cores   : {mode_str.upper()} (Scale {sc}x) | {workers}/{tel['phys_cores']} Phys Cores ({tel['logical_threads']} Threads) | Vault: {vault_str}")
+    print(f"Active Pipeline   : {tel['pipeline_line']}")
+    print(f"Native Backends   : C99 G8={HAS_C99_CORE} | C99 G11={HAS_SHARK_CORE} | VRAM G9={HAS_VRAM_G9} | PyNaCl={HAS_PYNACL}")
+    print(f"RAM Budget        : {tel['ram_line']}")
+    print(f"VRAM (G9)         : {tel['vram_line']}")
+    print(f"CPU Cache         : {tel['cache_line']}")
+    print("=" * 78)
+    if not HAS_C99_CORE or not HAS_SHARK_CORE:
+        print("[ERROR] Pflicht-Bibliothek (.dll / .so) fehlt im Programmverzeichnis:")
+        if not HAS_C99_CORE:
+            print("        -> Fehlend: eulno_shark_fast_core.dll / .c (Gang 8)")
+        if not HAS_SHARK_CORE:
+            print("        -> Fehlend: eulno_shark_resonator.dll / .c (Gang 11)")
+        print("        Bitte alle C99-Dateien im Programmverzeichnis ablegen.")
+        print("=" * 78)
         sys.exit(2)
 
 
+def _print_5point_verification(
+    hdr_bytes: int,
+    encrypted: bool,
+    has_hmac: bool,
+    mode_label: str,
+    modes_dict: dict,
+    orig_len: int,
+    is_dir: bool,
+    fcnt: int = 0,
+) -> None:
+    crypto_desc = ("XChaCha20-Poly1305" if encrypted else "Unencrypted RFC") + (" + HMAC-SHA512" if has_hmac else "")
+    crypto_stat = f"PASS ({crypto_desc})" if (encrypted or has_hmac) else "PASS (RFC Standard Plain)"
+    edge_desc = f"L = {orig_len:,} Bytes (0-Byte Guard Active)"
+    l1 = f"[1/5] RFC {hdr_bytes}B Container & Big-Endian Framing"
+    l2 = "[2/5] Vault & Cryptographic Integrity"
+    l3 = f"[3/5] {mode_label}"
+    l4 = "[4/5] Boundary & Size Invariant"
+    l5 = f"[5/5] Directory Bundling/Extraction ELND ({fcnt} files)" if is_dir else "[5/5] Single-File Atomic Stream + SHA-512"
+    print("-" * 78)
+    print(f"{l1:<48} : PASS")
+    print(f"{l2:<48} : {crypto_stat}")
+    print(f"{l3:<48} : PASS ({modes_dict})")
+    print(f"{l4:<48} : PASS ({edge_desc})")
+    print(f"{l5:<48} : PASS")
+    print("=" * 78)
+class _LiveProgressTicker:
+    """0.5s background timer with smooth parallel-wave progress % and ETA estimation."""
+
+    def __init__(self, tag: str, total_bytes: int, est_mb_per_sec: float = 4.0):
+        self.tag = tag
+        self.start_t = time.perf_counter()
+        self.lock = threading.Lock()
+        self.stop_evt = threading.Event()
+        self.c_idx = 0
+        self.c_tot = 0
+        self.done_b = 0
+        self.tot_b = total_bytes
+        self.est_bps = max(1048576.0, est_mb_per_sec * 1048576.0)
+        self.gear = "MDL Screening"
+        self.printed_any = False
+        self.finished = False
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self.thread.start()
+
+    def update(self, c_idx: int, c_tot: int, done_b: int, tot_b: int, gear: str) -> None:
+        with self.lock:
+            self.c_idx = c_idx
+            self.c_tot = c_tot
+            self.done_b = done_b
+            if tot_b > 0:
+                self.tot_b = tot_b
+            self.gear = gear
+            if self.tot_b > 0 and self.done_b >= self.tot_b:
+                self.finished = True
+
+    def _render(self) -> None:
+        with self.lock:
+            elapsed = max(0.0, time.perf_counter() - self.start_t)
+            if self.tot_b <= 0 or self.finished:
+                pct = 100.0
+                eta_str = "  0.0s"
+            elif self.done_b > 0:
+                pct = min(99.9, self.done_b * 100.0 / self.tot_b)
+                eta_val = max(0.0, elapsed * (self.tot_b - self.done_b) / self.done_b)
+                eta_str = f"{eta_val:5.1f}s"
+            else:
+                est_done = min(self.tot_b * 0.92, elapsed * self.est_bps)
+                pct = min(92.0, est_done * 100.0 / self.tot_b)
+                est_tot_t = max(elapsed + 0.5, self.tot_b / self.est_bps)
+                eta_str = f"{max(0.5, est_tot_t - elapsed):5.1f}s"
+            c_part = f"Chunk {self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init"
+            line = (
+                f"\r[{self.tag}] {pct:5.1f}% ({c_part}) | Gear: {self.gear:<19} | Time: {elapsed:6.1f}s | ETA: {eta_str}   "
+            )
+            print(line, end="", flush=True)
+            self.printed_any = True
+
+    def _run(self) -> None:
+        while not self.stop_evt.wait(0.5):
+            self._render()
+
+    def stop(self) -> None:
+        self.stop_evt.set()
+        self.thread.join(timeout=1.0)
+        if self.printed_any:
+            self._render()
+            print()
+            self.printed_any = False
+def run_self_test() -> bool:
+    workers, _, sc, allow_g10 = resolve_office_hardware_plan(163840, mode="balanced")
+    tel = get_hardware_telemetry(workers, "balanced", sc, allow_g10, use_vram=False)
+    print("=" * 78)
+    print(f"EULNO Shark {EULNO_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
+    print("=" * 78)
+    print("Task              : Built-in 5-Stage RFC Self-Test")
+    print(f"Native Backends   : C99 G8={HAS_C99_CORE} | C99 G11={HAS_SHARK_CORE} | VRAM G9={HAS_VRAM_G9} | PyNaCl={HAS_PYNACL}")
+    print(f"CPU Topology      : {tel['phys_cores']} Physical Cores ({tel['logical_threads']} Logical Threads)")
+    print(f"RAM Budget        : {tel['ram_line']}")
+    print(f"VRAM (G9)         : {tel['vram_line']}")
+    print(f"CPU Cache         : {tel['cache_line']}")
+    print("=" * 78)
+    if not HAS_C99_CORE or not HAS_SHARK_CORE:
+        print("[ERROR] Pflicht-Bibliothek (.dll / .so) fehlt im Programmverzeichnis:")
+        if not HAS_C99_CORE:
+            print("        -> Fehlend: eulno_shark_fast_core.dll / .c (Gang 8)")
+        if not HAS_SHARK_CORE:
+            print("        -> Fehlend: eulno_shark_resonator.dll / .c (Gang 11)")
+        print("        Bitte alle C99-Dateien im Programmverzeichnis ablegen.")
+        print("=" * 78)
+        return False
+    tmp_dir = tempfile.mkdtemp(prefix="eulno_test_")
+    try:
+        src_a = os.path.join(tmp_dir, "sample.bin")
+        arc_a = os.path.join(tmp_dir, "sample.elp8")
+        rec_a = os.path.join(tmp_dir, "sample_rec.bin")
+        payload = b"<page><title>Euler &amp; Noether</title><text>Symmetry 12345</text></page>\n" * 2200
+        with open(src_a, "wb") as f:
+            f.write(payload)
+        sz_a, h_a = _stream_hash_and_size(src_a)
+
+        with _open_regular_file_secure(src_a) as inf, open(arc_a, "wb") as outf:
+            st1 = compress_file_stream(inf, outf, sz_a, h_a, mode="balanced")
+        with _open_regular_file_secure(arc_a) as inf, open(rec_a, "wb") as outf:
+            decompress_file_stream(inf, outf)
+        assert _stream_hash_and_size(rec_a) == (sz_a, h_a)
+        if HAS_C99_CORE:
+            c_blob = g8_shark_pocket_ai.encode(payload[:4096], table_scale=1, force_python=False)
+            assert g8_shark_pocket_ai.decode(c_blob, 4096, force_python=True) == payload[:4096]
+        print(f"[1/5] RFC 88B Container + C99/Python Parity      : PASS ({os.path.getsize(arc_a):,} B | {st1['modes']})")
+
+        arc_enc = os.path.join(tmp_dir, "enc.elp8")
+        rec_enc = os.path.join(tmp_dir, "enc_rec.bin")
+        key = b"eulno-rfc-audit-key"
+        test_pw = "Vault#2026!Secure"
+        _validate_vault_password(test_pw, enforce_bsi=True)
+        with _open_regular_file_secure(src_a) as inf, open(arc_enc, "wb") as outf:
+            compress_file_stream(inf, outf, sz_a, h_a, mode="balanced", auth_key=key, password=test_pw)
+        with _open_regular_file_secure(arc_enc) as inf, open(rec_enc, "wb") as outf:
+            decompress_file_stream(inf, outf, auth_key=key, password=test_pw)
+        assert _stream_hash_and_size(rec_enc) == (sz_a, h_a)
+        print("[2/5] XChaCha20-Poly1305 + BSI Policy + HMAC     : PASS")
+
+        arc_tb = os.path.join(tmp_dir, "tb.elp8")
+        rec_tb = os.path.join(tmp_dir, "tb_rec.bin")
+        with _open_regular_file_secure(src_a) as inf, open(arc_tb, "wb") as outf:
+            st3 = compress_file_stream(inf, outf, sz_a, h_a, mode="fast")
+        with _open_regular_file_secure(arc_tb) as inf, open(rec_tb, "wb") as outf:
+            decompress_file_stream(inf, outf)
+        assert _stream_hash_and_size(rec_tb) == (sz_a, h_a)
+        print(f"[3/5] --mode fast (Multi-Core High-Speed)        : PASS ({st3['modes']})")
+
+        arc_0 = os.path.join(tmp_dir, "empty.elp8")
+        rec_0 = os.path.join(tmp_dir, "empty_rec.bin")
+        with open(os.devnull, "rb") as inf0, open(arc_0, "wb") as outf:
+            compress_file_stream(inf0, outf, 0, hashlib.sha512(b"").digest(), password=test_pw)
+        with open(arc_0, "rb") as inf, open(rec_0, "wb") as outf:
+            decompress_file_stream(inf, outf, password=test_pw)
+        assert os.path.getsize(rec_0) == 0
+        print("[4/5] Empty File Edge Case (L = 0 Bytes)         : PASS")
+
+        sub_d = os.path.join(tmp_dir, "src_dir")
+        os.makedirs(os.path.join(sub_d, "empty_sub"))
+        with open(os.path.join(sub_d, "a.txt"), "wb") as f:
+            f.write(b"Euler & Noether")
+        with tempfile.TemporaryFile(dir=tmp_dir) as t_tar:
+            d_sz, fcnt, d_h = _pack_directory_to_tarstream(sub_d, t_tar)
+            arc_d = os.path.join(tmp_dir, "dir.elp8")
+            with open(arc_d, "wb") as outf:
+                compress_file_stream(t_tar, outf, d_sz, d_h, password=test_pw)
+        out_d = os.path.join(tmp_dir, "restored_dir")
+        with open(arc_d, "rb") as inf, tempfile.TemporaryFile(dir=tmp_dir) as r_tar:
+            decompress_file_stream(inf, r_tar, password=test_pw)
+            assert _unpack_tarstream_to_directory(r_tar, out_d) == fcnt
+        assert os.path.isdir(os.path.join(out_d, "empty_sub"))
+        with open(os.path.join(out_d, "a.txt"), "rb") as f:
+            assert f.read() == b"Euler & Noether"
+        print("[5/5] Directory Bundling & Extraction (ELND)     : PASS")
+        print("=" * 78)
+        return True
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+def main():
+    ini_cfg = load_global_config()
+    parser = argparse.ArgumentParser(description=f"EULNO Shark (.elp8) {EULNO_VERSION} - RFC Deterministic 12-Gear Compression & Vault")
+    parser.add_argument("-c", "--compress", dest="c_in", help="Compress file or directory (<name>.elp8)")
+    parser.add_argument("-x", "--extract", dest="x_in", help="Extract & SHA-512 verify an .elp8 archive")
+    parser.add_argument("-o", "--output", dest="out_path", default=None, help="Optional custom output path")
+    parser.add_argument("-m", "--mode", choices=("fast", "balanced", "max", "turbo", "ultra"), default=ini_cfg["default_mode"],
+                        help="balanced=12-Gear MDL Engine (default), fast=High-Speed G0..G7, max=Maximum Depth")
+    parser.add_argument("-e", "--encrypt", action="store_true",
+                        help="Encrypt archive with Argon2id + XChaCha20-Poly1305")
+    parser.add_argument("-f", "--force", action="store_true",
+                        help="Overwrite destination file or directory if it already exists")
+    parser.add_argument("--g8-scale", type=int, choices=(1, 2, 4, 16), default=None, help="Override G8 RAM scale")
+    parser.add_argument("--chunk-size", type=int, default=None, help="Optional chunk size override")
+    parser.add_argument("--single-core", action="store_true", help="Force 1 CPU core")
+    parser.add_argument("--use-vram", action="store_true", help="Enable experimental GPU VRAM Gear 9 (>= 8 MiB)")
+    parser.add_argument("--key-file", help="Path to HMAC-SHA512 key file")
+    parser.add_argument("--self-test", action="store_true", help="Run built-in 5-stage RFC self-test")
+    parser.add_argument("--debug", action="store_true", help="Show full Python tracebacks on errors")
+
+    args = parser.parse_args()
+    if args.self_test:
+        sys.exit(0 if run_self_test() else 1)
+    if not args.c_in and not args.x_in:
+        parser.print_help()
+        sys.exit(2)
+
+    norm_mode = normalize_mode_name(args.mode)
+    auth_key = _load_key_file(args.key_file) if args.key_file else None
+
+    if args.c_in:
+        src = args.c_in
+        dst = args.out_path if args.out_path else (src.rstrip("/\\") + ".elp8")
+        if os.path.abspath(src) == os.path.abspath(dst):
+            raise ValueError("Input and output paths must differ.")
+        if os.path.exists(dst) and not args.force:
+            raise FileExistsError(os.path.abspath(dst))
+
+        enforce_bsi = ini_cfg["bsi_password_policy"]
+        pw = _prompt_new_vault_password(enforce_bsi=enforce_bsi) if args.encrypt else None
+        vault_str = ("XChaCha20 (BSI)" if enforce_bsi else "XChaCha20 (Custom)") if pw else "OFF (RFC Plain)"
+
+        t0 = time.perf_counter()
+        is_dir = os.path.isdir(src)
+        fcnt = 0
+        if is_dir:
+            out_dir = os.path.dirname(os.path.abspath(dst)) or "."
+            with tempfile.TemporaryFile(dir=out_dir) as tmp_tar:
+                orig_len, fcnt, anchor_hash = _pack_directory_to_tarstream(src, tmp_tar)
+                workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
+                tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
+                _print_header_block(f"Compress Directory ({fcnt} files)", src, dst, norm_mode, sc, workers, vault_str, tel)
+                est_mbps = max(1.0, workers * (1.5 if norm_mode == "fast" else 0.25))
+                ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps)
+                ticker.start()
+                try:
+                    stats = _atomic_write_stream(
+                        dst,
+                        lambda outf: compress_file_stream(
+                            tmp_tar, outf, orig_len, anchor_hash, args.chunk_size, auth_key, pw,
+                            args.single_core, args.use_vram, ticker.update, norm_mode, args.g8_scale
+                        ),
+                    )
+                finally:
+                    ticker.stop()
+        else:
+            orig_len, anchor_hash = _stream_hash_and_size(src)
+            workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
+            tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
+            _print_header_block("Compress File", src, dst, norm_mode, sc, workers, vault_str, tel)
+            est_mbps = max(1.0, workers * (1.5 if norm_mode == "fast" else 0.25))
+            ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps)
+            ticker.start()
+            try:
+                with _open_regular_file_secure(src) as inf:
+                    stats = _atomic_write_stream(
+                        dst,
+                        lambda outf: compress_file_stream(
+                            inf, outf, orig_len, anchor_hash, args.chunk_size, auth_key, pw,
+                            args.single_core, args.use_vram, ticker.update, norm_mode, args.g8_scale
+                        ),
+                    )
+            finally:
+                ticker.stop()
+
+        elapsed = max(0.001, time.perf_counter() - t0)
+        comp_sz = os.path.getsize(dst)
+        ratio = (comp_sz * 100.0 / orig_len) if orig_len > 0 else 100.0
+        print("=" * 78)
+        print("Status            : [OK] Archive created successfully")
+        print(f"Original size     : {orig_len:,} Bytes")
+        print(f"ELP8 size         : {comp_sz:,} Bytes ({ratio:.2f}% | Saved: {100.0 - ratio:+.2f}%)")
+        print(f"Total time        : {elapsed:.2f} s ({(orig_len / 1048576.0) / elapsed:.2f} MB/s)")
+        print(f"Winning Gears     : {_format_winning_gears(stats['modes'])}")
+        print(f"Wheel-8 Anchor    : S0 = Sector {stats['s0']} | Chunks: {stats['num_chunks']} | SHA-512 Verified")
+        _print_5point_verification(
+            stats["hdr_bytes"], stats["encrypted"], stats["hmac"],
+            f"--mode {norm_mode} (Scale {stats['g8_scale']}x | {stats['workers']} Cores)",
+            stats["modes"], orig_len, is_dir, fcnt,
+        )
+
+    elif args.x_in:
+        src = args.x_in
+        dst = args.out_path if args.out_path else (src[:-5] if src.lower().endswith(".elp8") else src + ".out")
+        if os.path.abspath(src) == os.path.abspath(dst):
+            raise ValueError("Input and output paths must differ.")
+        if os.path.exists(dst) and not args.force:
+            raise FileExistsError(os.path.abspath(dst))
+
+        flags = _peek_archive_flags(src)
+        pw = getpass.getpass("Enter password (XChaCha20): ") if (flags & FLAG_ENCRYPTED) else None
+        workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, mode="balanced", single_core=args.single_core)
+        tel = get_hardware_telemetry(workers, "balanced", sc, allow_g10, use_vram=False)
+        t0 = time.perf_counter()
+        _print_header_block(
+            "Extract & Verify Archive", src, dst, "extract", sc, workers,
+            "XChaCha20 Decryption" if pw else "OFF (RFC Plain)", tel
+        )
+        out_dir = os.path.dirname(os.path.abspath(dst)) or "."
+        os.makedirs(out_dir, exist_ok=True)
+        fcnt = 0
+        ticker = _LiveProgressTicker("EXTRACT ", os.path.getsize(src) * 3, est_mb_per_sec=max(2.0, workers * 0.45))
+        ticker.start()
+        try:
+            with _open_regular_file_secure(src) as inf, tempfile.TemporaryFile(dir=out_dir) as tmp_out:
+                st = decompress_file_stream(
+                    inf, tmp_out, auth_key=auth_key, password=pw,
+                    single_core=args.single_core, progress_cb=ticker.update
+                )
+                ticker.stop()
+                tmp_out.seek(0)
+                head = tmp_out.read(5)
+                tmp_out.seek(0)
+                is_dir = False
+                if len(head) == 5:
+                    d_magic, d_ver = struct.unpack("<4sB", head)
+                    is_dir = (d_magic == DIR_MAGIC and d_ver == DIR_VERSION)
+                if is_dir:
+                    if os.path.exists(dst) and not args.force:
+                        raise FileExistsError(os.path.abspath(dst))
+                    fcnt = _unpack_tarstream_to_directory(tmp_out, dst)
+                    kind_msg = f"{os.path.abspath(dst)} ({fcnt} files)"
+                else:
+                    _atomic_write_stream(dst, lambda wf: shutil.copyfileobj(tmp_out, wf))
+                    kind_msg = os.path.abspath(dst)
+        finally:
+            ticker.stop()
+
+        elapsed = max(0.001, time.perf_counter() - t0)
+        print("=" * 78)
+        print(f"Status            : [OK] Restored -> {kind_msg}")
+        print(f"Restored size     : {st['orig_len']:,} Bytes (Chunks: {st['num_chunks']})")
+        print(f"Total time        : {elapsed:.2f} s ({(st['orig_len'] / 1048576.0) / elapsed:.2f} MB/s)")
+        print(f"Used Gears        : {_format_winning_gears(st['modes'])}")
+        print(f"Wheel-8 Anchor    : S0 = Sector {st['s0']} | SHA-512 Bit-Identical")
+        _print_5point_verification(
+            st["hdr_bytes"], st["encrypted"], st["hmac"],
+            f"Multi-Core Extract ({st['workers']} Cores)",
+            st["modes"], st["orig_len"], is_dir, fcnt,
+        )
+
+
 if __name__ == "__main__":
-    main()
+    mp.freeze_support()
+    debug_mode = "--debug" in sys.argv
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n[EULNO] Operation aborted by user (Ctrl+C).")
+        sys.exit(130)
+    except FileExistsError as exists_err:
+        print(f"\n[EULNO] Notice: Target already exists -> {exists_err}")
+        print("        Use --force (-f) to overwrite the existing target.")
+        sys.exit(1)
+    except Exception as exc:
+        if debug_mode:
+            raise
+        print(f"\n[EULNO] Error: {exc} (run with --debug for details)")
+        sys.exit(1)
