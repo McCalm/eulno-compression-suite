@@ -1,0 +1,25 @@
+<svg xmlns="http://w3.org" viewBox="0 0 240 240" width="240" height="240">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#131a2a"/>
+      <stop offset="100%" stop-color="#0b0f19"/>
+    </linearGradient>
+    <linearGradient id="fin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <circle cx="120" cy="120" r="110" fill="url(#bg)" stroke="#38bdf8" stroke-width="3"/>
+  <circle cx="120" cy="120" r="88" fill="none" stroke="#1e293b" stroke-width="2" stroke-dasharray="10 8"/>
+  <!-- 8-Spoke Wheel Geometry -->
+  <g stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1.5">
+    <line x1="120" y1="24" x2="120" y2="216"/>
+    <line x1="24" y1="120" x2="216" y2="120"/>
+    <line x1="52" y1="52" x2="188" y2="188"/>
+    <line x1="188" y1="52" x2="52" y2="188"/>
+  </g>
+  <!-- Geometric Shark Fin & Wave -->
+  <path d="M 68 148 Q 108 124 114 62 Q 134 108 164 146 Q 132 138 112 146 Q 90 138 68 148 Z" fill="url(#fin)"/>
+  <path d="M 46 158 Q 84 146 120 158 T 194 158" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+  <text x="120" y="190" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Roboto, sans-serif" font-size="14" font-weight="700" letter-spacing="2">EULNO SHARK</text>
+</svg>
