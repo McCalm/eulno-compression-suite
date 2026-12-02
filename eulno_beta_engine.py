@@ -5,7 +5,7 @@
 # MODULE:       ELP8 Core Engine (RFC-88/152B Container, Auto-Config & MDL)
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
 # VERSION:      v1.3.1-beta (SHARK_RAM_GUARD / ECR-2026-12-02-RevD)
-# DATE:         2026-12-02 06:30
+# DATE:         2026-12-02 09:15
 #
 # DESCRIPTION:  Implements the IETF RFC draft-heilos-eulno-elp8-00 Big-Endian
 #               container (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD,
@@ -1134,6 +1134,18 @@ def decompress_file_stream(
     used_modes = {}
     os.environ["EULNO_SHARK_QUIET"] = "1"
     workers, _, _, _ = resolve_office_hardware_plan(orig_len, mode="max", single_core=single_core)
+    if not single_core and num_chunks > 1 and not (flags & FLAG_ENCRYPTED):
+        pos_peek = in_stream.tell()
+        try:
+            peek_hdr = in_stream.read(27)
+            if len(peek_hdr) >= 27 and peek_hdr[0] == 11:
+                g11_sc = int(peek_hdr[18])
+                if g11_sc >= 1:
+                    avail_b, _ = _get_ram_stats_bytes()
+                    per_w = (192 + g11_sc * 135) * 1024 * 1024 + 2 * MAX_SAFE_CHUNK_SIZE
+                    workers = max(1, min(workers, int(avail_b * 0.75) // per_w))
+        finally:
+            in_stream.seek(pos_peek)
     if progress_cb is not None and num_chunks > 0:
         progress_cb(0, num_chunks, 0, orig_len, "MDL Decoding")
 
@@ -1174,7 +1186,7 @@ def decompress_file_stream(
             plain = decode_gear_payload(g_id, pay, c_orig, phase_anchor=(s0 + idx) % mod_val, modulus=mod_val)
             _commit_plain(idx, g_id, plain)
     else:
-        max_in_flight = workers + 2
+        max_in_flight = workers
         next_read = next_write = 0
         in_flight, ready = {}, {}
         prio_mode = load_global_config().get("worker_priority", "normal")
