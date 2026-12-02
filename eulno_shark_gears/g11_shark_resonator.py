@@ -4,14 +4,15 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       Gear 11 (G11_SHARK_RESONATOR) - 32,796 Vault + 64D FWHT + 2D Sonar
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v7.8.0 (SHARK_SONAR_DUAL)
-# DATE:         2026-12-01 04:15
+# VERSION:      v1.3.1 (SHARK_SONAR_DUAL)
+# DATE:         2026-12-01 07:59
 #
-# DESCRIPTION:  External C99 native bridge (eulno_shark_resonator.dll/.so v7.8.0
+# DESCRIPTION:  External C99 native bridge (eulno_shark_resonator.dll/.so v1.3.1
 #               coupled with eulno_shark_sonar.dll/.so v1.0.0) with automatic
 #               open-source gcc auto-build fallback, adaptive chunk RAM scaling,
 #               and 18-byte strict frame verification (0 VRAM, SHA-512 verified).
 # ==============================================================================
+
 
 import ctypes
 import os
@@ -97,7 +98,7 @@ HAS_SHARK_CORE = _SHARK_LIB is not None
 
 
 def encode(chunk: bytes, table_scale: int = 16, stride: int = 1) -> bytes:
-    """Encodes chunk via G11_SHARK_RESONATOR (v7.8.0 C99 + 2D Sonar Co-Pilot)."""
+    """Encodes chunk via G11_SHARK_RESONATOR (v7.8.0 C99 + 2D Sonar Raster Predictor)."""
     if not HAS_SHARK_CORE or _SHARK_LIB is None:
         raise RuntimeError("C99 eulno_shark_resonator core not available for G11.")
     n = len(chunk)
