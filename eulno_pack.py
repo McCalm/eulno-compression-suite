@@ -4,8 +4,8 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       CLI Interface, Directory Bundler & RFC Self-Test Suite
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.1 (SHARK_RAM_GUARD)
-# DATE:         2026-12-01 07:59
+# VERSION:      v1.3.1-beta (SHARK_RAM_GUARD)
+# DATE:         2026-12-02 06:30
 #
 # DESCRIPTION:  Command-line tool for compressing, encrypting (Argon2id +
 #               XChaCha20-Poly1305 AEAD), authenticating (HMAC-SHA512), and
@@ -356,8 +356,9 @@ def _print_5point_verification(
     print(f"{l4:<48} : PASS ({edge_desc})")
     print(f"{l5:<48} : PASS")
     print("=" * 78)
+    
 class _LiveProgressTicker:
-    """0.5s background timer with smooth parallel-wave progress % and ETA estimation."""
+    """0.5s background timer coupling progress % and ETA = elapsed * (100 - pct) / pct."""
 
     def __init__(self, tag: str, total_bytes: int, est_mb_per_sec: float = 4.0):
         self.tag = tag
@@ -368,7 +369,7 @@ class _LiveProgressTicker:
         self.c_tot = 0
         self.done_b = 0
         self.tot_b = total_bytes
-        self.est_bps = max(1048576.0, est_mb_per_sec * 1048576.0)
+        self.est_bps = max(262144.0, est_mb_per_sec * 1048576.0)
         self.gear = "MDL Screening"
         self.printed_any = False
         self.finished = False
@@ -381,11 +382,11 @@ class _LiveProgressTicker:
         with self.lock:
             self.c_idx = c_idx
             self.c_tot = c_tot
-            self.done_b = done_b
+            self.done_b = max(self.done_b, done_b)
             if tot_b > 0:
                 self.tot_b = tot_b
             self.gear = gear
-            if self.tot_b > 0 and self.done_b >= self.tot_b:
+            if self.tot_b > 0 and self.c_tot > 0 and self.c_idx >= self.c_tot:
                 self.finished = True
 
     def _render(self) -> None:
@@ -394,18 +395,29 @@ class _LiveProgressTicker:
             if self.tot_b <= 0 or self.finished:
                 pct = 100.0
                 eta_str = "  0.0s"
-            elif self.done_b > 0:
-                pct = min(99.9, self.done_b * 100.0 / self.tot_b)
-                eta_val = max(0.0, elapsed * (self.tot_b - self.done_b) / self.done_b)
-                eta_str = f"{eta_val:5.1f}s"
             else:
-                est_done = min(self.tot_b * 0.92, elapsed * self.est_bps)
-                pct = min(92.0, est_done * 100.0 / self.tot_b)
-                est_tot_t = max(elapsed + 0.5, self.tot_b / self.est_bps)
-                eta_str = f"{max(0.5, est_tot_t - elapsed):5.1f}s"
-            c_part = f"Chunk {self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init"
+                if self.done_b > 0:
+                    pct = min(99.9, (self.done_b * 100.0) / float(self.tot_b))
+                else:
+                    est_tot = self.tot_b / self.est_bps
+                    if elapsed < est_tot * 0.85:
+                        pct = (elapsed / est_tot) * 100.0
+                    else:
+                        over = elapsed - (est_tot * 0.85)
+                        pct = min(98.5, 85.0 + 13.5 * (over / (over + est_tot * 0.45)))
+
+                if pct >= 3.0:
+                    eta_val = max(0.0, elapsed * (100.0 - pct) / pct)
+                    eta_str = f"{eta_val:5.1f}s"
+                else:
+                    eta_str = " xx:xx"
+            if self.c_tot > 0 and self.c_idx == 0 and not self.finished:
+                dots = "." * (int(elapsed * 2) % 4)
+                c_part = f"Chunk 1{dots:<3}{self.c_tot}/{self.c_tot}"
+            else:
+                c_part = f"Chunk {self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init"
             line = (
-                f"\r[{self.tag}] {pct:5.1f}% ({c_part}) | Gear: {self.gear:<19} | Time: {elapsed:6.1f}s | ETA: {eta_str}   "
+                f"\r[{self.tag}] {pct:5.1f}% ({c_part}) | Gear: {self.gear:<19} | Time: {elapsed:6.1f}s | ETA: {eta_str}        "
             )
             print(line, end="", flush=True)
             self.printed_any = True
@@ -421,6 +433,8 @@ class _LiveProgressTicker:
             self._render()
             print()
             self.printed_any = False
+
+
 
 def run_self_test() -> bool:
     workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, "balanced", False)
@@ -531,12 +545,19 @@ def main():
     parser.add_argument("--g8-scale", type=int, choices=(1, 2, 4, 16), default=None, help="Override G8 RAM scale")
     parser.add_argument("--chunk-size", type=int, default=None, help="Optional chunk size override")
     parser.add_argument("--single-core", action="store_true", help="Force 1 CPU core")
+    parser.add_argument("--priority", choices=("low", "below_normal", "normal", "above_normal", "high"),
+                        default=None, help="Worker OS process priority (default: config.ini / normal)")
+    parser.add_argument("--hardcore", action="store_true",
+                        help="Shortcut for --priority above_normal (maximum CPU scheduling priority)")
     parser.add_argument("--use-vram", action="store_true", help="Enable experimental GPU VRAM Gear 9 (>= 8 MiB)")
     parser.add_argument("--key-file", help="Path to HMAC-SHA512 key file")
     parser.add_argument("--self-test", action="store_true", help="Run built-in 5-stage RFC self-test")
     parser.add_argument("--debug", action="store_true", help="Show full Python tracebacks on errors")
 
     args = parser.parse_args()
+    eff_prio = "above_normal" if args.hardcore else args.priority
+    if eff_prio:
+        os.environ["EULNO_WORKER_PRIORITY"] = eff_prio
     if args.self_test:
         sys.exit(0 if run_self_test() else 1)
     if not args.c_in and not args.x_in:
@@ -568,7 +589,8 @@ def main():
                 workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
                 tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
                 _print_header_block(f"Compress Directory ({fcnt} files)", src, dst, norm_mode, sc, workers, vault_str, tel)
-                est_mbps = max(1.0, workers * (1.5 if norm_mode == "fast" else 0.25))
+                per_worker_mbps = 1.5 if norm_mode == "fast" else (0.38 if norm_mode == "max" else 0.29)
+                est_mbps = max(0.25, workers * per_worker_mbps)
                 ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps)
                 ticker.start()
                 try:
@@ -586,7 +608,8 @@ def main():
             workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
             tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
             _print_header_block("Compress File", src, dst, norm_mode, sc, workers, vault_str, tel)
-            est_mbps = max(1.0, workers * (1.5 if norm_mode == "fast" else 0.25))
+            per_worker_mbps = 1.4 if norm_mode == "fast" else (0.36 if norm_mode == "max" else 0.27)
+            est_mbps = max(0.25, workers * per_worker_mbps)
             ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps)
             ticker.start()
             try:
