@@ -116,21 +116,23 @@ All benchmarks below were executed directly via the standard multi-core CLI (`py
 | **Uncompressed PCM Audio (`67.75 MB` WAV)** | `G2_NIBBLE` / `G1` | **`+10.22%` saved** (`842 ms` / `76.7 MB/s` decode) | 4-bit nibble transposition + stride deltas model 16/24-bit sample waveforms natively |
 | **Random / Pre-Encrypted Streams** | `G0_RAW` | **`0 B` payload expansion** (`< 0.25 ms` filter) | Dual-entropy pre-filter (`H(X)` & `H(ΔX)`) bypasses incompressible data immediately |
 
+---
+
 ### Reproducible `enwik9` & `.safetensors` Multi-Core Matrix (`v1.3.2-beta` C99)
 
 | Dataset / Workload | Original Size | Mode & Engine | Active Cores | ELP8 Output Size | Ratio (Saved) | Time (Speed) | Integrity |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode balanced` (C99 `Scale 16x`) | 16 Cores | 213,061,653 B | **21.31%** (+78.69%) | **108.63 s** (8.78 MB/s) | SHA-512 PASS |
 | **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode max` (C99 `G11 Resonator`) | 15 Cores | 203,619,692 B | **20.36%** (+79.64%) | **130.98 s** (7.28 MB/s) | SHA-512 PASS |
-| **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode max` (`Scale 64x` Deep) | 2 Cores | 193,949,364 B | **19.39%** (+80.61%) | 1308.15 s (0.73 MB/s) | SHA-512 PASS |
 | **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode balanced` (C99 `G8 Mixer`) | 11 Cores | 60,524,811 B | **90.53%** (+9.47%) | **18.03 s** (3.54 MB/s) | SHA-512 PASS |
 | **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode max` (C99 `B1_SHARK_VORTEX`) | 2 Cores | 55,773,315 B | **83.42%** (+16.58%) | **282.86 s** (0.23 MB/s) | SHA-512 PASS |
+
 
 ---
 
 ## Repository Structure
 
-* `dll/` — Centralized native C99 engine (`eulno_rans.h`), standalone C99 cores (`G1`–`G11`, `2D-Sonar`, and `B1_SHARK_VORTEX`), and prebuilt Windows `.dll` binaries.
+* `dll/` — Centralized native C99 engine (`eulno_rans.h`, `eulno_shark_gears.h`), standalone C99 cores (`G1`–`G11`, `2D-Sonar`, and `B1_SHARK_VORTEX`), and prebuilt Windows `.dll` binaries.
 * `commands/eulno_pack.py` — Hardened CLI packer/extractor, calibrated ETA estimator, `O(1)`-RAM directory bundler, and 5-stage `--self-test` suite.
 * `commands/eulno_beta_engine.py` — RFC-compliant `ELP8` streaming container engine, hardware auto-scaler, and 12-gear + Vortex MDL router.
 * `commands/eulno_shark_gears/` — Cross-platform `ctypes` loader (`rans_codec.py` with automatic `gcc` compilation + silent Python fallback) and modular gear wrappers (`g1_shark_turbo_zigzag.py` through `g11_shark_resonator.py` & `b1_shark_vortex.py`).
