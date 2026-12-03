@@ -12,9 +12,12 @@
 #               zero-run rANS-256 coding for drifting 3D/sensor fields.
 # ==============================================================================
 
+
+import ctypes
 import struct
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
+
 from .g3_shark_tetra3d import (
     _bytes_to_3d_nibbles,
     _3d_nibbles_to_bytes,
@@ -24,8 +27,18 @@ from .g3_shark_tetra3d import (
     _unpack_macro_runs,
 )
 
+
 GEAR_ID = 5
 GEAR_NAME = "G5_MTF_TETRA"
+
+_G5_LIB = load_shark_c_gear("eulno_shark_mtf_tetra")
+if _G5_LIB is not None:
+    _G5_LIB.eulno_g5_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G5_LIB.eulno_g5_encode.restype = ctypes.c_int32
+    _G5_LIB.eulno_g5_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G5_LIB.eulno_g5_decode.restype = ctypes.c_int32
+HAS_G5_C99 = _G5_LIB is not None
+
 
 
 def _mtf16_fwd(syms: np.ndarray) -> np.ndarray:
@@ -63,6 +76,12 @@ def encode(chunk: bytes) -> bytes:
     n = len(chunk)
     if n == 0:
         return struct.pack("<I", 0)
+    if _G5_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n * 2 + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G5_LIB.eulno_g5_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     vol, nib_len = _bytes_to_3d_nibbles(chunk)
     res_flat = _predict_3d_gradient_fwd(vol)[:nib_len]
     mtf_flat = _mtf16_fwd(res_flat)
@@ -81,6 +100,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         if len(blob) != 4:
             raise ValueError("Trailing bytes in empty G5 stream.")
         return b""
+    if _G5_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G5_LIB.eulno_g5_decode(blob, len(blob), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G5_MTF_TETRA decode failed ({rc}).")
+        return out.raw
     tok_bytes = rans256_decode(blob[4:])
     nib_len = orig_n * 2
     plane_sz = 1024

@@ -12,12 +12,23 @@
 #               2-state Markov context rANS (prev==0 vs prev>0) with primary index guard.
 # ==============================================================================
 
+import ctypes
 import struct
 import numpy as np
-from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_ctx2_encode, rans256_ctx2_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_ctx2_encode, rans256_ctx2_decode, load_shark_c_gear
 
 GEAR_ID = 7
 GEAR_NAME = "G7_BWT_CONTEXT"
+
+_G7_LIB = load_shark_c_gear("eulno_shark_bwt_context")
+if _G7_LIB is not None:
+    _G7_LIB.eulno_g7_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G7_LIB.eulno_g7_encode.restype = ctypes.c_int32
+    _G7_LIB.eulno_g7_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G7_LIB.eulno_g7_decode.restype = ctypes.c_int32
+HAS_G7_C99 = _G7_LIB is not None
+
+
 
 _BWT_MAX = 32768
 _ARENA_SA = np.zeros(_BWT_MAX, dtype=np.int32)
@@ -101,6 +112,13 @@ def encode(chunk: bytes) -> bytes:
     n = len(chunk)
     if n == 0:
         return struct.pack("<I", 0)
+    if _G7_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        num_blocks = (n + _BWT_MAX - 1) // _BWT_MAX
+        dst_cap = n + num_blocks * 1200 + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G7_LIB.eulno_g7_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     out = bytearray(struct.pack("<I", n))
     for off in range(0, n, _BWT_MAX):
         sub = chunk[off : off + _BWT_MAX]
@@ -130,6 +148,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         return b""
     if orig_n > MAX_SAFE_CHUNK_SIZE:
         raise ValueError("G7_BWT_CONTEXT chunk exceeds MAX_SAFE_CHUNK_SIZE.")
+    if _G7_LIB is not None:
+        out = ctypes.create_string_buffer(orig_n)
+        rc = _G7_LIB.eulno_g7_decode(blob, len(blob), out, orig_n)
+        if rc != 0:
+            raise ValueError(f"C99 G7_BWT_CONTEXT decode failed ({rc}).")
+        return out.raw
     pos = 4
     out = bytearray()
     while len(out) < orig_n:

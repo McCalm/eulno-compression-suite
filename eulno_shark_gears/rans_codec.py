@@ -13,13 +13,54 @@
 #               invariant verification for Gears G1..G7.
 # ==============================================================================
 
+import ctypes
+import os
 import struct
+import sys
 import numpy as np
 
 MAX_SAFE_CHUNK_SIZE = 67108864  # 64 MiB RFC Section 5 ceiling
 RANS256_BITS = 12
 RANS256_M = 1 << RANS256_BITS
 RANS256_L = 1 << 16
+
+
+def _load_vortex_c99_lib():
+    lib_name = "eulno_shark_vortex.dll" if sys.platform == "win32" else "eulno_shark_vortex.so"
+    here = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.abspath(os.path.join(here, "..", "..", "dll", lib_name)),
+        os.path.abspath(os.path.join(here, "..", "dll", lib_name)),
+        os.path.abspath(os.path.join(here, lib_name)),
+    ]
+    for path in candidates:
+        if os.path.isfile(path):
+            try:
+                lib = ctypes.CDLL(path)
+                lib.eulno_vortex_rans256_encode.argtypes = [
+                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+                ]
+                lib.eulno_vortex_rans256_encode.restype = ctypes.c_int32
+                lib.eulno_vortex_rans256_decode.argtypes = [
+                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+                ]
+                lib.eulno_vortex_rans256_decode.restype = ctypes.c_int32
+                lib.eulno_vortex_encode.argtypes = [
+                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+                ]
+                lib.eulno_vortex_encode.restype = ctypes.c_int32
+                lib.eulno_vortex_decode.argtypes = [
+                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+                ]
+                lib.eulno_vortex_decode.restype = ctypes.c_int32
+                return lib
+            except Exception:
+                pass
+    return None
+
+
+VORTEX_C99_LIB = _load_vortex_c99_lib()
+HAS_VORTEX_C99 = VORTEX_C99_LIB is not None
 
 
 def normalize_freqs_256(counts: np.ndarray) -> np.ndarray:
@@ -81,10 +122,16 @@ def unpack_freq_table_256(blob: bytes, pos: int) -> tuple[np.ndarray, int]:
 
 
 def rans256_encode(data: bytes) -> bytes:
-    """Encodes a byte stream using static 0-order 256-symbol integer rANS."""
+    """Encodes a byte stream using static 0-order 256-symbol integer rANS (C99 accelerated)."""
     n = len(data)
     if n == 0:
         return struct.pack("<I", 0)
+    if VORTEX_C99_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n + 1024
+        dst_buf = ctypes.create_string_buffer(dst_cap)
+        rc = VORTEX_C99_LIB.eulno_vortex_rans256_encode(data, n, dst_buf, dst_cap)
+        if rc >= 4:
+            return dst_buf.raw[:rc]
     arr = np.frombuffer(data, dtype=np.uint8)
     freqs = normalize_freqs_256(np.bincount(arr, minlength=256))
     cum = np.zeros(257, dtype=np.int64)
@@ -103,8 +150,10 @@ def rans256_encode(data: bytes) -> bytes:
             state >>= 16
         state = ((state // f) << RANS256_BITS) + (state % f) + c
     return struct.pack("<II", n, state) + pack_freq_table_256(freqs) + bytes(out_words)
+
+
 def rans256_decode(blob: bytes) -> bytes:
-    """Decodes a 256-symbol integer rANS stream with strict bounds and state checks."""
+    """Decodes a 256-symbol integer rANS stream with strict bounds and state checks (C99 accelerated)."""
     if len(blob) < 4:
         raise ValueError("Truncated rANS-256 header.")
     (n,) = struct.unpack("<I", blob[:4])
@@ -114,6 +163,12 @@ def rans256_decode(blob: bytes) -> bytes:
         return b""
     if n > MAX_SAFE_CHUNK_SIZE or len(blob) < 8:
         raise ValueError("Invalid or truncated rANS-256 stream.")
+    if VORTEX_C99_LIB is not None:
+        dst_buf = ctypes.create_string_buffer(n)
+        rc = VORTEX_C99_LIB.eulno_vortex_rans256_decode(blob, len(blob), dst_buf, n)
+        if rc != 0:
+            raise ValueError(f"C99 rANS-256 stream invariant failed (rc={rc}).")
+        return dst_buf.raw
     (state,) = struct.unpack("<I", blob[4:8])
     freqs, pos = unpack_freq_table_256(blob, 8)
     cum = np.zeros(257, dtype=np.int64)
@@ -136,8 +191,59 @@ def rans256_decode(blob: bytes) -> bytes:
             s_pos -= 2
             state = (state << 16) | stream[s_pos] | (stream[s_pos + 1] << 8)
     if state != RANS256_L or s_pos != 0:
-        raise ValueError("rANS-256 final state invariant failed.")
+        raise ValueError("ctx2-rANS final state invariant failed.")
     return bytes(out)
+
+
+def load_shark_c_gear(stem: str):
+    """Loads dll/<stem>.dll/.so/.dylib with automatic portable gcc build fallback."""
+    import platform
+    import subprocess
+
+    sys_name = platform.system()
+    ext = ".dll" if sys_name == "Windows" else (".dylib" if sys_name == "Darwin" else ".so")
+    lib_name = f"{stem}{ext}"
+
+    gear_dir = os.path.dirname(os.path.abspath(__file__))
+    cmd_dir = os.path.dirname(gear_dir)
+    root_dir = os.path.dirname(cmd_dir)
+    base_dirs = (
+        os.path.join(root_dir, "dll"),
+        os.path.join(os.getcwd(), "dll"),
+        cmd_dir,
+        gear_dir,
+    )
+
+    found_lib = None
+    found_src = None
+    for base in base_dirs:
+        lp = os.path.join(base, lib_name)
+        if os.path.isfile(lp) and found_lib is None:
+            found_lib = lp
+        sp = os.path.join(base, f"{stem}.c")
+        if os.path.isfile(sp) and found_src is None:
+            found_src = sp
+
+    if found_lib is None and found_src is not None:
+        target_lib = os.path.join(os.path.dirname(found_src), lib_name)
+        cmd = ["gcc", "-O3", "-std=c99", "-shared"]
+        if sys_name != "Windows":
+            cmd.append("-fPIC")
+        cmd.extend([found_src, "-o", target_lib])
+        try:
+            subprocess.run(cmd, check=True)
+            if os.path.isfile(target_lib):
+                found_lib = target_lib
+        except Exception:
+            return None
+
+    if found_lib is None:
+        return None
+    try:
+        return ctypes.CDLL(found_lib)
+    except Exception:
+        return None
+
 
 
 def rans256_ctx2_encode(s0_bytes: bytes, s1_bytes: bytes, ctx_flags: np.ndarray) -> bytes:

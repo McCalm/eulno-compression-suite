@@ -4,15 +4,14 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       Gear 11 (G11_SHARK_RESONATOR) - 32,796 Vault + 64D FWHT + 2D Sonar
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.1 (SHARK_SONAR_DUAL)
-# DATE:         2026-12-01 07:59
+# VERSION:      v1.3.1-beta (SHARK_SONAR_DUAL)
+# DATE:         2026-12-02 06:31
 #
 # DESCRIPTION:  External C99 native bridge (eulno_shark_resonator.dll/.so v1.3.1
 #               coupled with eulno_shark_sonar.dll/.so v1.0.0) with automatic
 #               open-source gcc auto-build fallback, adaptive chunk RAM scaling,
 #               and 18-byte strict frame verification (0 VRAM, SHA-512 verified).
 # ==============================================================================
-
 
 import ctypes
 import os
@@ -40,7 +39,7 @@ def _auto_build_if_missing(base_dirs: tuple[str, ...], stem: str, lib_name: str,
 
     if found_lib is None and found_src is not None:
         target_lib = os.path.join(os.path.dirname(found_src), lib_name)
-        cmd = ["gcc", "-O3", "-shared", "-Wall", "-Wextra"]
+        cmd = ["gcc", "-O3", "-shared", "-static", "-Wall", "-Wextra"]
         if sys_name != "Windows":
             cmd.append("-fPIC")
         cmd.extend(["-o", target_lib, found_src, "-lm"])
@@ -56,11 +55,14 @@ def _auto_build_if_missing(base_dirs: tuple[str, ...], stem: str, lib_name: str,
 def _load_shark_core():
     gear_dir = os.path.dirname(os.path.abspath(__file__))
     cmd_dir = os.path.dirname(gear_dir)
+    root_dir = os.path.dirname(cmd_dir)
+    dll_dir = os.path.join(root_dir, "dll")
+    local_dll_dir = os.path.join(os.getcwd(), "dll")
     lab_dir = os.path.join(cmd_dir, "lab")
     sys_name = platform.system()
     ext = ".dll" if sys_name == "Windows" else (".dylib" if sys_name == "Darwin" else ".so")
 
-    base_dirs = (cmd_dir, gear_dir, lab_dir, os.getcwd())
+    base_dirs = (dll_dir, local_dll_dir, cmd_dir, gear_dir, lab_dir, os.getcwd())
     _auto_build_if_missing(base_dirs, "eulno_shark_sonar", f"eulno_shark_sonar{ext}", sys_name)
     found_lib = _auto_build_if_missing(base_dirs, "eulno_shark_resonator", f"eulno_shark_resonator{ext}", sys_name)
     if found_lib is None:
@@ -69,23 +71,13 @@ def _load_shark_core():
     try:
         lib = ctypes.CDLL(found_lib)
         lib.eulno_shark_encode.argtypes = (
-            ctypes.c_char_p,
-            ctypes.c_int64,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_char_p,
-            ctypes.c_int64,
-            ctypes.POINTER(ctypes.c_uint32),
+            ctypes.c_char_p, ctypes.c_int64, ctypes.c_uint8, ctypes.c_uint8,
+            ctypes.c_char_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_uint32),
         )
         lib.eulno_shark_encode.restype = ctypes.c_int64
         lib.eulno_shark_decode.argtypes = (
-            ctypes.c_char_p,
-            ctypes.c_int64,
-            ctypes.c_uint8,
-            ctypes.c_uint8,
-            ctypes.c_uint32,
-            ctypes.c_char_p,
-            ctypes.c_int64,
+            ctypes.c_char_p, ctypes.c_int64, ctypes.c_uint8, ctypes.c_uint8,
+            ctypes.c_uint32, ctypes.c_char_p, ctypes.c_int64,
         )
         lib.eulno_shark_decode.restype = ctypes.c_int32
         return lib

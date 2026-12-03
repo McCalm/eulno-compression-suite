@@ -13,12 +13,22 @@
 #               and integer rANS-256 coding.
 # ==============================================================================
 
+
+import ctypes
 import struct
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
 
 GEAR_ID = 3
 GEAR_NAME = "G3_TETRA3D"
+
+_G3_LIB = load_shark_c_gear("eulno_shark_tetra3d")
+if _G3_LIB is not None:
+    _G3_LIB.eulno_g3_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G3_LIB.eulno_g3_encode.restype = ctypes.c_int32
+    _G3_LIB.eulno_g3_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G3_LIB.eulno_g3_decode.restype = ctypes.c_int32
+HAS_G3_C99 = _G3_LIB is not None
 
 SYM_RUN_32 = 16
 SYM_RUN_512 = 17
@@ -77,10 +87,11 @@ def _predict_3d_gradient_inv(res_flat: np.ndarray, z_dim: int) -> np.ndarray:
             for x in range(32):
                 vx = int(v[z, y, x - 1]) if x > 0 else 0
                 vy = int(vy_p[x])
-                vz = int(vz_p[x])
+                vz = int(vz_p[y, x])
                 vxy = int(vy_p[x - 1]) if x > 0 else 0
-                vxz = int(vz_p[x - 1]) if x > 0 else 0
+                vxz = int(vz_p[y, x - 1]) if x > 0 else 0
                 vyz = int(vyz_p[x])
+
 
                 gx = abs(vy - vxy) + abs(vz - vxz)
                 gy = abs(vx - vxy) + abs(vz - vyz)
@@ -151,6 +162,12 @@ def encode(chunk: bytes) -> bytes:
     n = len(chunk)
     if n == 0:
         return struct.pack("<I", 0)
+    if _G3_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n * 2 + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G3_LIB.eulno_g3_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     vol, nib_len = _bytes_to_3d_nibbles(chunk)
     res_flat = _predict_3d_gradient_fwd(vol)[:nib_len]
     tok_bytes = _pack_macro_runs(res_flat)
@@ -168,6 +185,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         if len(blob) != 4:
             raise ValueError("Trailing bytes in empty G3 stream.")
         return b""
+    if _G3_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G3_LIB.eulno_g3_decode(blob, len(blob), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G3_TETRA3D decode failed ({rc}).")
+        return out.raw
     tok_bytes = rans256_decode(blob[4:])
     nib_len = orig_n * 2
     plane_sz = 1024

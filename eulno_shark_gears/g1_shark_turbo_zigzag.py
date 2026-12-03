@@ -12,12 +12,21 @@
 #               ZigZag bijection and 256-symbol rANS entropy coding.
 # ==============================================================================
 
+import ctypes
 import struct
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
 
 GEAR_ID = 1
 GEAR_NAME = "G1_TURBO_ZIGZAG"
+
+_G1_LIB = load_shark_c_gear("eulno_shark_turbo_zigzag")
+if _G1_LIB is not None:
+    _G1_LIB.eulno_g1_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G1_LIB.eulno_g1_encode.restype = ctypes.c_int32
+    _G1_LIB.eulno_g1_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G1_LIB.eulno_g1_decode.restype = ctypes.c_int32
+HAS_G1_C99 = _G1_LIB is not None
 
 
 def _zigzag_fwd_u8(d_signed: np.ndarray) -> np.ndarray:
@@ -35,6 +44,12 @@ def encode(chunk: bytes) -> bytes:
     n = len(chunk)
     if n == 0:
         return struct.pack("<HB", 1, 1)
+    if _G1_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G1_LIB.eulno_g1_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     arr = np.frombuffer(chunk, dtype=np.uint8)
     best_s, best_k, best_res = 1, 1, arr
     best_z = int(np.count_nonzero(arr == 0))
@@ -66,6 +81,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         if len(blob) != 3:
             raise ValueError("Trailing bytes in empty G1 stream.")
         return b""
+    if _G1_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G1_LIB.eulno_g1_decode(blob, len(blob), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G1_TURBO_ZIGZAG decode failed ({rc}).")
+        return out.raw
     raw = rans256_decode(blob[3:])
     if len(raw) != expected_len:
         raise ValueError("G1_TURBO_ZIGZAG length mismatch.")

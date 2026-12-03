@@ -12,11 +12,20 @@
 #               transposition to exploit sub-byte and struct alignment redundancy.
 # ==============================================================================
 
+import ctypes
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
 
 GEAR_ID = 2
 GEAR_NAME = "G2_NIBBLE_TRANSPOSE"
+
+_G2_LIB = load_shark_c_gear("eulno_shark_nibble_transpose")
+if _G2_LIB is not None:
+    _G2_LIB.eulno_g2_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G2_LIB.eulno_g2_encode.restype = ctypes.c_int32
+    _G2_LIB.eulno_g2_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G2_LIB.eulno_g2_decode.restype = ctypes.c_int32
+HAS_G2_C99 = _G2_LIB is not None
 
 
 def encode(chunk: bytes) -> bytes:
@@ -24,6 +33,12 @@ def encode(chunk: bytes) -> bytes:
     n = len(chunk)
     if n == 0:
         return b""
+    if _G2_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G2_LIB.eulno_g2_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     arr = np.frombuffer(chunk, dtype=np.uint8)
     blocks = n // 1024
     head = arr[: blocks * 1024].reshape(blocks, 64, 16)
@@ -40,6 +55,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         if len(blob) != 0:
             raise ValueError("Trailing bytes in empty G2 stream.")
         return b""
+    if _G2_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G2_LIB.eulno_g2_decode(blob, len(blob), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G2_NIBBLE_TRANSPOSE decode failed ({rc}).")
+        return out.raw
     raw = rans256_decode(blob)
     if len(raw) != expected_len:
         raise ValueError("G2_NIBBLE_TRANSPOSE length mismatch.")

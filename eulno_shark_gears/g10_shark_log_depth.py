@@ -34,9 +34,12 @@ _I0, _I1, _I2 = 0, 1, 2
 
 def _load_comp_core():
     gear_dir = os.path.dirname(os.path.abspath(__file__))
-    root_dir = os.path.dirname(gear_dir)
-    for name in ("eulno_comp_core.dll", "eulno_comp_core.so"):
-        for base in (root_dir, gear_dir, os.getcwd()):
+    cmd_dir = os.path.dirname(gear_dir)
+    project_dir = os.path.dirname(cmd_dir)
+    dll_dir = os.path.join(project_dir, "dll")
+    local_dll_dir = os.path.join(os.getcwd(), "dll")
+    for name in ("eulno_shark_comp_core.dll", "eulno_shark_comp_core.so"):
+        for base in (dll_dir, local_dll_dir, cmd_dir, gear_dir, os.getcwd()):
             path = os.path.join(base, name)
             if os.path.isfile(path):
                 try:

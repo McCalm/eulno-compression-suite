@@ -12,11 +12,24 @@
 #               bisection, phase anchor S_i = (S_0 + i) mod M, and rANS-256.
 # ==============================================================================
 
+import ctypes
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
 
 GEAR_ID = 6
 GEAR_NAME = "G6_WHEEL8_SPIRAL"
+
+_G6_LIB = load_shark_c_gear("eulno_shark_wheel8_spiral")
+if _G6_LIB is not None:
+    _G6_LIB.eulno_g6_encode.argtypes = (
+        ctypes.c_char_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+    )
+    _G6_LIB.eulno_g6_encode.restype = ctypes.c_int32
+    _G6_LIB.eulno_g6_decode.argtypes = (
+        ctypes.c_char_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+    )
+    _G6_LIB.eulno_g6_decode.restype = ctypes.c_int32
+HAS_G6_C99 = _G6_LIB is not None
 
 
 def encode(chunk: bytes, phase_anchor: int, modulus: int = 8) -> bytes:
@@ -24,6 +37,12 @@ def encode(chunk: bytes, phase_anchor: int, modulus: int = 8) -> bytes:
     n = len(chunk)
     if n == 0:
         return b""
+    if _G6_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n + 4096
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G6_LIB.eulno_g6_encode(chunk, n, int(phase_anchor), int(modulus), dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     arr = np.frombuffer(chunk, dtype=np.uint8)
     mid = n // 2
     step = max(1, 255 // max(1, modulus))
@@ -39,6 +58,12 @@ def decode(blob: bytes, expected_len: int, phase_anchor: int, modulus: int = 8) 
         if len(blob) != 0:
             raise ValueError("Trailing bytes in empty G6 stream.")
         return b""
+    if _G6_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G6_LIB.eulno_g6_decode(blob, len(blob), int(phase_anchor), int(modulus), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G6_WHEEL8_SPIRAL decode failed ({rc}).")
+        return out.raw
     raw = rans256_decode(blob)
     if len(raw) != expected_len:
         raise ValueError("G6_WHEEL8_SPIRAL length mismatch.")

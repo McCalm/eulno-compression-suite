@@ -12,13 +12,23 @@
 #               ranks via exact Pascal triangle binomial coefficients C(pos, m).
 # ==============================================================================
 
+import ctypes
 import math
 import struct
 import numpy as np
-from .rans_codec import rans256_encode, rans256_decode
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, rans256_encode, rans256_decode, load_shark_c_gear
 
 GEAR_ID = 4
 GEAR_NAME = "G4_BITPLANE_PASCAL"
+
+_G4_LIB = load_shark_c_gear("eulno_shark_bitplane_pascal")
+if _G4_LIB is not None:
+    _G4_LIB.eulno_g4_encode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G4_LIB.eulno_g4_encode.restype = ctypes.c_int32
+    _G4_LIB.eulno_g4_decode.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
+    _G4_LIB.eulno_g4_decode.restype = ctypes.c_int32
+HAS_G4_C99 = _G4_LIB is not None
+
 
 _PASCAL = list(list(math.comb(n, k) if k <= n else 0 for k in range(65)) for n in range(65))
 _RANK_BITS = list(0 if k in (0, 64) else int(math.ceil(math.log2(math.comb(64, k)))) for k in range(65))
@@ -55,11 +65,19 @@ def _rank_to_word64(k: int, rank: int) -> int:
     if cur_k != 0 or rem != 0:
         raise ValueError("Invalid G4_BITPLANE_PASCAL combinatorial rank.")
     return w
+    
+    
 def encode(chunk: bytes) -> bytes:
     """Encodes chunk across 8 bitplanes using Pascal enumerative coding + rANS-256."""
     n = len(chunk)
     if n == 0:
         return struct.pack("<I", 0)
+    if _G4_LIB is not None and n <= MAX_SAFE_CHUNK_SIZE:
+        dst_cap = n + 8192
+        dst = ctypes.create_string_buffer(dst_cap)
+        rc = _G4_LIB.eulno_g4_encode(chunk, n, dst, dst_cap)
+        if rc > 0:
+            return dst.raw[:rc]
     arr = np.frombuffer(chunk, dtype=np.uint8)
     pad_n = (n + 63) & ~63
     padded = np.zeros(pad_n, dtype=np.uint8)
@@ -107,6 +125,12 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         return b""
     if 8 + enc_k_len > len(blob):
         raise ValueError("Truncated G4 k-stream.")
+    if _G4_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+        out = ctypes.create_string_buffer(expected_len)
+        rc = _G4_LIB.eulno_g4_decode(blob, len(blob), out, expected_len)
+        if rc != 0:
+            raise ValueError(f"C99 G4_BITPLANE_PASCAL decode failed ({rc}).")
+        return out.raw
 
     k_bytes = rans256_decode(blob[8 : 8 + enc_k_len])
     rank_stream = blob[8 + enc_k_len :]
