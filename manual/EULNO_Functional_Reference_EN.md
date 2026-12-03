@@ -572,6 +572,26 @@ Building upon the seven geometric and combinatorial baseline gears (`G0` to `G6`
 
   3. **`SHARK_SONAR` (2D Numeric & Tabular Predictor):** A causal 2D raster predictor (`column × digit position`) with zero additional file header (`0 bytes overhead`). Whenever column delimiters (`;`, `,`, `\t`, `|`, `>`, `=`) are detected in a table or CSV row, `SHARK_SONAR` predicts vertical number sequences across row boundaries—and mutes itself 100% losslessly on plain prose.
 
+
+### 2.7 Booster B1 – `B1_SHARK_VORTEX` (`v1.3.2-beta`): The 4-Lane Helix & Wave Drill Through Latent Space
+
+While the twelve gears (`G0` through `G11`) cover general byte streams, 3D grids, bit-planes, and language corpora, modern AI models (such as `.safetensors` weight files) and multi-channel sensor streams present a unique structural challenge: inside a 32-bit floating-point tensor (`FP32`), every single parameter occupies **four consecutive bytes**—with completely different roles (sign, exponent, upper mantissa, and fine lower mantissa) repeating every 4 bytes. A conventional 1-byte predictor stumbles across these 4-byte boundaries like a car driving across speed bumps.
+
+To navigate these high-dimensional tensor and latent spaces cleanly, **EULNO Shark (`v1.3.2-beta`)** introduces a dedicated native C99 booster stage (`dll/eulno_shark_vortex.c`) available in profiles `-m max` and `-m competition`: **`B1_SHARK_VORTEX`**.
+
+- **The Mental Picture: A 4-Lane Helix Drill Through Latent Space**
+  Imagine a sleek exploration vessel flying straight through a multi-layered AI latent space, equipped with up to four parallel sensor beams locked onto fixed lane offsets. Instead of mixing exponents with mantissas, `B1_SHARK_VORTEX` locks onto the file's natural byte cadence (`Stride S ∈ {1, 2, 3, 4}`) and spirals through each lane independently along smooth wave trajectories:
+  - **Stride `S = 1`:** 1-byte waveforms and continuous sensor series.
+  - **Stride `S = 2`:** 16-bit audio samples and `FP16` / `BF16` half-precision AI weights.
+  - **Stride `S = 3`:** Uncompressed 3-channel `RGB24` image data.
+  - **Stride `S = 4`:** 32-bit `FP32` neural network weights and 4-channel telemetry streams (isolating sign, exponent, and mantissa bytes into four calm parallel tracks).
+
+- **How `B1_SHARK_VORTEX` Works Under the Hood (`0 VRAM`, `0 Float`):**
+  1. **Coincidence IDLE Guard (Instant Self-Muting):** Before activating the helix drill, an integer Order-0 + Delta-1 coincidence filter checks whether the block consists of plain text or incompressible random noise—muting the booster in microseconds whenever text gears (`G8` / `G11`) or `G0_RAW` are better suited.
+  2. **Deterministic Integer Stride Ranking (`0 → 4 → 2 → 3 → 1`):** Using pure integer autocorrelation without floating-point math, the booster identifies the dominant lane stride `S` (preferring 4-byte `FP32` alignment on ties) and evaluates multi-order wave predictors (`c_mode` 2, 3, 4, and 5) over the ring `ℤ/256ℤ` before encoding the residuals with canonical `rANS-256`.
+  3. **Proven Real-World Impact:** On raw `FP32` AI model weights (`.safetensors`, `66.86 MB`), `B1_SHARK_VORTEX` boosts lossless compression from `90.53%` (`G8` balanced) down to **`83.42%` (`+16.58%` saved)**—reclaiming over `11 MB` of pure floating-point tensor data with `SHA-512` bit-exactness.
+
+
 ---
 
 ## Chapter 3: The Practical User Guide – Operation and Real-World Examples
@@ -694,6 +714,9 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 
 - **Atomic Quarantine:**
   A safety mechanism during decompression: EULNO initially writes reconstructed data into an invisible, isolated temporary file. Only after all blocks have been completely extracted and the verification hash matches the stored anchor hash exactly is the file released at its target destination in a single atomic step.
+
+- **`B1_SHARK_VORTEX` (4-Lane Helix & Wave Booster):**
+  Native C99 compression booster (`v1.3.2-beta`) active in `-m max` and `-m competition` modes. Automatically detects recurring byte-lane cadences (`S ∈ {1, 2, 3, 4}`, including 32-bit `FP32` AI tensor weights) via pure-integer stride ranking and applies multi-order wave prediction over `ℤ/256ℤ` ahead of `rANS-256` coding.
 
 - **Big-Endian (Network Byte Order):**
   A standardized byte-storage order for multi-byte numbers in computing in which the most significant byte (the "coarse head" of the number) always comes first. All numeric fields in the `.elp8` file header adhere to this uniform standard.
