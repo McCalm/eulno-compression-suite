@@ -579,6 +579,11 @@ While the twelve gears (`G0` through `G11`) cover general byte streams, 3D grids
 
 To navigate these high-dimensional tensor and latent spaces cleanly, **EULNO Shark (`v1.3.2-beta`)** introduces a dedicated native C99 booster stage (`dll/eulno_shark_vortex.c`) available in profiles `-m max` and `-m competition`: **`B1_SHARK_VORTEX`**.
 
+
+![Figure 41](images/abb_41.png)
+*Figure 2.39: Booster `B1_SHARK_VORTEX` — The 4-Lane Helix Drill navigating multi-dimensional latent spaces (`S = 1..4`) and aligning `FP32`/`FP16`/`RGB24` lanes into smooth tracks ahead of `rANS-256` coding.*
+
+
 - **The Mental Picture: A 4-Lane Helix Drill Through Latent Space**
   Imagine a sleek exploration vessel flying straight through a multi-layered AI latent space, equipped with up to four parallel sensor beams locked onto fixed lane offsets. Instead of mixing exponents with mantissas, `B1_SHARK_VORTEX` locks onto the file's natural byte cadence (`Stride S ∈ {1, 2, 3, 4}`) and spirals through each lane independently along smooth wave trajectories:
   - **Stride `S = 1`:** 1-byte waveforms and continuous sensor series.
