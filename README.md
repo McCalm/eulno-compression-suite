@@ -29,18 +29,21 @@ tags:
 
 **Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [📖 User Guide & Functional Reference (DE)](docs/manual/EULNO_Funktionsreferenz_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
-**Release Notice (`v1.3.2-beta` — EULNO Shark Full C99 Native & Vortex Architecture):** This release migrates the entire 12-Gear Minimum Description Length (`MDL`) transmission (`G0..G11`) and the **`B1_SHARK_VORTEX` (`v1.2.0-beta`)** neural/wave booster into a centralized, standalone **C99 native shared-library core (`dll\`)** with a clean C/C++-ABI (`eulno_shark_gears.h`), cross-platform `gcc` auto-build, and a **100% bit-identical Pure-Python fallback**. Combined with the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), and adaptive 75% free system-RAM budgeting (`SHARK_RAM_GUARD`), EULNO Shark executes all prediction, transform, and entropy stages in **100% deterministic integer arithmetic (`0 VRAM`, `0 Float` in the core data path)**.
+**Release Notice (`v1.3.2-beta` — EULNO Shark Full C99 Native, Zero-Spawn Extract & Desktop Suite):** This release migrates the entire 12-Gear Minimum Description Length (`MDL`) transmission (`G0..G11`) and the **`B1_SHARK_VORTEX` (`v1.2.0-beta`)** neural/wave booster into a centralized, standalone **C99 native shared-library core (`dll\`)** with a clean C/C++-ABI (`eulno_shark_gears.h`), cross-platform `gcc` auto-build, **zero-spawn multi-threaded GIL-free C99 extraction** (`7.22 MB/s` on 1 GB `enwik9`, `7.68 MB/s` on `enwik8`), and a **100% bit-identical Pure-Python fallback**. Combined with the RFC-compliant `.elp8` streaming container (`draft-heilos-eulno-elp8-00`), BSI-compliant Argon2id + XChaCha20-Poly1305 encryption (`-e`), adaptive 75% free system-RAM budgeting (`SHARK_RAM_GUARD`), and the **Windows Desktop Explorer GUI (`gui\eulno_shark_gui.py`)**, EULNO Shark executes all prediction, transform, and entropy stages in **100% deterministic integer arithmetic (`0 VRAM`, `0 Float` in the core data path)**.
 
 Every `.elp8` container enforces **bit-exact data integrity** via an RFC-compliant tiered master header (**88 bytes** with SHA-512, or **152 bytes** with Bit-3 Origin Authentication Tag) where the cryptographic Anchor Hash simultaneously seeds deterministic wheel alignment (`S₀ = uint64(H₀[0..7]) mod 8`) and verifies reconstruction in constant time.
 
 ---
 
+
 ## Key Features (`v1.3.2-beta`)
 
-* **Centralized C99 Native Core (`dll\`) + Silent Pure-Python Fallback (`0 VRAM`, `0 Float`):**
+* **Centralized C99 Native Core (`dll\`) + Zero-Spawn Multi-Thread Extraction (`0 VRAM`, `0 Float`):**
   * All compression gears (`G1`–`G11`) and booster `B1_SHARK_VORTEX` ship as standalone C99 source modules (`.c`), canonical headers (`eulno_rans.h`, `eulno_shark_gears.h`), and prebuilt Windows `.dll` binaries — directly linkable from C/C++ or external GUIs without starting Python.
   * On Linux, macOS, and Hugging Face Spaces, `load_shark_c_gear()` automatically compiles missing shared libraries via `gcc` on first run, while retaining a **100% bit-identical Pure-Python fallback** if no C compiler is present.
-  * Moving out of the Python interpreter loop delivers dramatic multi-core speedups (`enwik9` `--mode balanced` runs at **`8.78 MB/s`** and `--mode max` at **`7.28 MB/s`**, nearly **2× faster** than pure-Python gear routing).
+  * **Symmetric Multi-Core Encode & Decode:** `enwik9` (1,000,000,000 B) compresses at **`8.70 MB/s`** (`109.60 s`) and extracts with full SHA-512 verification at **`7.22 MB/s`** (`132.04 s`) via GIL-free multi-threaded C99 decoding (`7.68 MB/s` on `enwik8`).
+* **Windows Desktop GUI & Explorer Integration (`gui\eulno_shark_gui.py`):**
+  * Dark-mode dual-pane file explorer with real-time 12-Gear telemetry (`G0..G11 + B1 Vortex + 2D-Sonar`), entropy bitrate readout (`bit/B`), unprivileged Windows Explorer (`HKCU`) context-menu integration, compact progress window, and automatic discovery of downloadable language packs (`lang\*.lng` from [eulno.org](https://eulno.org)).
 * **12-Gear MDL Automatic Transmission (`G0..G11`) + `B1_SHARK_VORTEX` (`v1.2.0-beta`):**
   * **Gear  1 (`G0_RAW`):** Dual-entropy pre-filter (`H(X)` and `H(ΔX)`) detects incompressible random/encrypted data with zero payload expansion.
   * **Gear  2 (`G1_TURBO_ZIGZAG`, C99):** Multi-stride difference operator `(Xᵢ − k·Xᵢ₋ₛ + (k−1)·Xᵢ₋₂ₛ) mod 256` with ZigZag sign folding and canonical `rANS-256`.
@@ -66,13 +69,14 @@ Every `.elp8` container enforces **bit-exact data integrity** via an RFC-complia
 
 ---
 
+
 ## Installation & Quick Start
 
 ```bash
 pip install -r requirements.txt
 cd commands
 python eulno_pack.py --self-test
-```
+
 
 ### CLI Usage Examples
 
@@ -92,7 +96,7 @@ python eulno_pack.py -c sensor_stream.dat -m fast
 # Compress an entire directory tree including empty subdirectories (O(1) RAM)
 python eulno_pack.py -c ./my_project_folder -o project_backup.elp8
 
-# Extract and SHA-512 verify an .elp8 archive bit-exact
+# Extract and SHA-512 verify an .elp8 archive bit-exact (Zero-Spawn Multi-Thread C99)
 python eulno_pack.py -x archive.elp8
 ```
 
@@ -107,7 +111,8 @@ All benchmarks below were executed directly via the standard multi-core CLI (`py
 | Workload & Data Domain | Winning Gear(s) | Verified Result (`SHA-512: PASS`) | Architectural Advantage over Classic Archivers |
 | :--- | :--- | :--- | :--- |
 | **Full 1 GB Multilingual XML Stream (`enwik9`, `1,000,000,000 B`) — Max** | `G11_SHARK_RESONATOR` | **`20.36%`** (`203,619,692 B`, `1.6290 bpb`, **`130.98 s` / `7.28 MB/s`**) | Beats standard `.zip` (`322.6 MB`) by **>119 MB** on a 1 GB stream with `0 VRAM`, `0 Float`, and bounded RAM |
-| **Full 1 GB Multilingual XML Stream (`enwik9`, `1,000,000,000 B`) — Balanced** | `G8_POCKET_AI_V63` | **`21.31%`** (`213,061,653 B`, `1.7045 bpb`, **`108.63 s` / `8.78 MB/s`**) | Native C99 17-expert mixer processes a full 1 GB stream at **`8.78 MB/s`** (`+78.69%` saved) |
+| **Full 1 GB Multilingual XML Stream (`enwik9`, `1,000,000,000 B`) — Balanced** | `G8_POCKET_AI_V63` | **`21.31%`** (`213,061,653 B`, `1.7045 bpb`, **`109.60 s` / `8.70 MB/s` pack**, **`132.04 s` / `7.22 MB/s` extract**) | Native C99 17-expert mixer compresses a full 1 GB stream at **`8.70 MB/s`** and restores bit-identically at **`7.22 MB/s`** (`+78.69%` saved) |
+| **100 MB Multilingual XML Stream (`enwik8`, `100,000,000 B`) — Balanced** | `G8_POCKET_AI_V63` | **`25.24%`** (`25,244,315 B`, `2.0195 bpb`, **`11.72 s` / `8.13 MB/s` pack**, **`12.42 s` / `7.68 MB/s` extract**) | Symmetric multi-core C99 encode & zero-spawn decode (`+74.76%` saved) |
 | **FP32 AI Model Weights (`.safetensors`, `66,857,836 B`) — Max** | `B1_SHARK_VORTEX` | **`83.42%`** (`55,773,315 B`, **`+16.58%` saved**) | Auto-stride `S=4` 4-lane helix + wave boost exploits IEEE-754 exponent/mantissa lane structure lossless (`+11.08 MB` saved) |
 | **FP32 AI Model Weights (`.safetensors`, `66,857,836 B`) — Balanced** | `G8_POCKET_AI_V63` | **`90.53%`** (`60,524,811 B`, **`+9.47%` saved**, **`18.03 s` / `3.54 MB/s`**) | 17-expert integer bit-mixer compresses raw floating-point tensors at **`3.54 MB/s`** without domain pre-training |
 | **Extended Text & Markup Corpus (`300 MiB`)** | `G11_SHARK_RESONATOR` | **`21.59%`** (`67,901,011 B`, `1.7268 bpb`) | Long-range 2-slot LZP + adaptive 1-bit space modeling scales beyond 32-KiB sliding windows |
@@ -118,15 +123,15 @@ All benchmarks below were executed directly via the standard multi-core CLI (`py
 
 ---
 
-### Reproducible `enwik9` & `.safetensors` Multi-Core Matrix (`v1.3.2-beta` C99)
+### Reproducible `enwik8`, `enwik9` & `.safetensors` Multi-Core Matrix (`v1.3.2-beta` C99)
 
-| Dataset / Workload | Original Size | Mode & Engine | Active Cores | ELP8 Output Size | Ratio (Saved) | Time (Speed) | Integrity |
-| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode balanced` (C99 `Scale 16x`) | 16 Cores | 213,061,653 B | **21.31%** (+78.69%) | **108.63 s** (8.78 MB/s) | SHA-512 PASS |
-| **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode max` (C99 `G11 Resonator`) | 15 Cores | 203,619,692 B | **20.36%** (+79.64%) | **130.98 s** (7.28 MB/s) | SHA-512 PASS |
-| **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode balanced` (C99 `G8 Mixer`) | 11 Cores | 60,524,811 B | **90.53%** (+9.47%) | **18.03 s** (3.54 MB/s) | SHA-512 PASS |
-| **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode max` (C99 `B1_SHARK_VORTEX`) | 2 Cores | 55,773,315 B | **83.42%** (+16.58%) | **282.86 s** (0.23 MB/s) | SHA-512 PASS |
-
+| Dataset / Workload | Original Size | Mode & Engine | Active Cores | ELP8 Output Size | Ratio (Saved) | Pack Time (Speed) | Extract Time (Speed) | Integrity |
+| :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`enwik8` (Official 100 MB)** | 100,000,000 B | `--mode balanced` (C99 `Scale 16x`) | 16 Cores | 25,244,315 B | **25.24%** (+74.76%) | **11.72 s** (8.13 MB/s) | **12.42 s** (7.68 MB/s) | SHA-512 PASS |
+| **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode balanced` (C99 `Scale 16x`) | 16 Cores | 213,061,653 B | **21.31%** (+78.69%) | **109.60 s** (8.70 MB/s) | **132.04 s** (7.22 MB/s) | SHA-512 PASS |
+| **`enwik9` (Official 1 GB)** | 1,000,000,000 B | `--mode max` (C99 `G11 Resonator`) | 15 Cores | 203,619,692 B | **20.36%** (+79.64%) | **130.98 s** (7.28 MB/s) | — | SHA-512 PASS |
+| **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode balanced` (C99 `G8 Mixer`) | 11 Cores | 60,524,811 B | **90.53%** (+9.47%) | **18.03 s** (3.54 MB/s) | — | SHA-512 PASS |
+| **`AI Weights (.safetensors)`** | 66,857,836 B | `--mode max` (C99 `B1_SHARK_VORTEX`) | 2 Cores | 55,773,315 B | **83.42%** (+16.58%) | **282.86 s** (0.23 MB/s) | — | SHA-512 PASS |
 
 ---
 
@@ -134,12 +139,14 @@ All benchmarks below were executed directly via the standard multi-core CLI (`py
 
 * `dll/` — Centralized native C99 engine (`eulno_rans.h`, `eulno_shark_gears.h`), standalone C99 cores (`G1`–`G11`, `2D-Sonar`, and `B1_SHARK_VORTEX`), and prebuilt Windows `.dll` binaries.
 * `commands/eulno_pack.py` — Hardened CLI packer/extractor, calibrated ETA estimator, `O(1)`-RAM directory bundler, and 5-stage `--self-test` suite.
-* `commands/eulno_beta_engine.py` — RFC-compliant `ELP8` streaming container engine, hardware auto-scaler, and 12-gear + Vortex MDL router.
+* `commands/eulno_beta_engine.py` — RFC-compliant `ELP8` streaming container engine, hardware auto-scaler, zero-spawn multi-thread decoder, and 12-gear + Vortex MDL router.
 * `commands/eulno_shark_gears/` — Cross-platform `ctypes` loader (`rans_codec.py` with automatic `gcc` compilation + silent Python fallback) and modular gear wrappers (`g1_shark_turbo_zigzag.py` through `g11_shark_resonator.py` & `b1_shark_vortex.py`).
+* `gui/` — Windows Desktop Explorer GUI (`eulno_shark_gui.py`), stateless engine bridge (`eulno_shark_api.py`, `eulno_shark_bridge/`), embedded assets (`eulno_shark_assets.py`), and 10-stage integrity audit (`test_gui_integrity.py`).
+* `lang/` — Modular UTF-8 localization packs (`de.lng`, `en.lng`; additional language packs available on [eulno.org](https://eulno.org)).
 * `docs/rfc/draft-heilos-eulno-elp8-00.xml` — Official IETF Internet-Draft specification (RFCXML v3) for the `.elp8` container format.
 * `docs/manual/` — Functional Reference & User Guide (`EULNO_Funktionsreferenz_DE.md` & `.pdf` + visual diagrams).
-* `LICENSE` — GNU Affero General Public License v3.0 (GNU AGPLv3).
-* `NOTICE.md` — Dual-licensing terms, commercial enterprise option, and user safety notices.
+* `LICENSE` — GNU Affero General Public License v3.0 (GNU AGPLv3) for the Open-Source Core Engine.
+* `NOTICE.md` — Dual-licensing terms (AGPLv3 Core Engine / Proprietary Desktop GUI), commercial enterprise option, and user safety notices.
 * `CONTRIBUTING.md` — Contributor License Agreement (CLA) for pull requests.
 * `requirements.txt` — Minimal Python dependency list (`numpy`, `pynacl`).
 * `DEDICATION.md` — Dedication to Leonhard Euler & Emmy Noether.
@@ -160,3 +167,5 @@ All benchmarks below were executed directly via the standard multi-core CLI (`py
 * **Technical Support & Bug Reports:** Please use the **Community Tab (Discussions)** on [Hugging Face](https://huggingface.co/mccalm/eulno-compression-suite/discussions) or **Issues** on [GitHub](https://github.com/mccalm/eulno-compression-suite/issues). *No individual email support is provided for community releases.*
 * **Open-Source License:** **GNU Affero General Public License v3.0 (GNU AGPLv3)** — Free to use, study, modify, and distribute under strict copyleft terms, including network/cloud/SaaS source disclosure (Section 13). See `LICENSE` and `NOTICE.md`.
 * **Commercial Enterprise Licensing (Proprietary / Closed-Source Use):** `mccalm@outlook.de`
+
+
