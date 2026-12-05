@@ -4,13 +4,14 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       CLI Interface, Directory Bundler & RFC Self-Test Suite
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX / ECR-2026-12-03)
-# DATE:         2026-12-03 03:25
+# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX + ZERO_SPAWN_EXTRACT)
+# DATE:         2026-12-04 05:42
 #
 # DESCRIPTION:  Command-line tool for compressing, encrypting (Argon2id +
 #               XChaCha20-Poly1305 AEAD), authenticating (HMAC-SHA512), and
 #               verifying files and directories into IETF RFC-compliant .elp8
-#               containers with fail-fast C99 library validation.
+#               containers with direct single-file atomic extraction and fail-fast
+#               C99 library validation.
 # ==============================================================================
 
 
@@ -430,7 +431,7 @@ class _LiveProgressTicker:
                         eta_val = max(1.0, tail_span * (99.0 - pct) / 9.0)
 
                 if self.done_b == 0 and elapsed >= (self.tot_b / self.est_bps) * 0.90:
-                    eta_str = " ~deep"
+                    eta_str = f"  {'.' * (1 + (int(elapsed * 2) % 3)):<4}"
                 elif eta_val is not None:
                     eta_str = f"{eta_val:5.1f}s" if eta_val < 3600.0 else f"{eta_val / 60.0:5.1f}m"
                 else:
@@ -621,7 +622,6 @@ def main():
                             active_gear_val=live_gear
                         ),
                     )
-
                 finally:
                     ticker.stop()
         else:
@@ -673,40 +673,52 @@ def main():
 
         flags = _peek_archive_flags(src)
         pw = getpass.getpass("Enter password (XChaCha20): ") if (flags & FLAG_ENCRYPTED) else None
-        workers, _, sc, allow_g10 = resolve_office_hardware_plan(0, mode="max", single_core=args.single_core)
+        est_orig = max(0, os.path.getsize(src) * 3)
+        workers, _, sc, allow_g10 = resolve_office_hardware_plan(est_orig, mode="max", single_core=args.single_core)
         tel = get_hardware_telemetry(workers, "max", sc, allow_g10, use_vram=False)
         t0 = time.perf_counter()
         _print_header_block(
             "Extract & Verify Archive", src, dst, "extract", sc, workers,
             "XChaCha20 Decryption" if pw else "OFF (RFC Plain)", tel
         )
+
         out_dir = os.path.dirname(os.path.abspath(dst)) or "."
         os.makedirs(out_dir, exist_ok=True)
         fcnt = 0
-        ticker = _LiveProgressTicker("EXTRACT ", os.path.getsize(src) * 3, est_mb_per_sec=max(2.0, workers * 0.45))
+        ticker = _LiveProgressTicker("EXTRACT ", os.path.getsize(src) * 3, est_mb_per_sec=max(8.0, workers * 4.0))
         ticker.start()
         try:
-            with _open_regular_file_secure(src) as inf, tempfile.TemporaryFile(dir=out_dir) as tmp_out:
-                st = decompress_file_stream(
-                    inf, tmp_out, auth_key=auth_key, password=pw,
-                    single_core=args.single_core, progress_cb=ticker.update
+            with _open_regular_file_secure(src) as inf:
+                st = _atomic_write_stream(
+                    dst,
+                    lambda outf: decompress_file_stream(
+                        inf, outf, auth_key=auth_key, password=pw,
+                        single_core=args.single_core, progress_cb=ticker.update
+                    ),
                 )
-                ticker.stop()
-                tmp_out.seek(0)
-                head = tmp_out.read(5)
-                tmp_out.seek(0)
-                is_dir = False
-                if len(head) == 5:
-                    d_magic, d_ver = struct.unpack("<4sB", head)
-                    is_dir = (d_magic == DIR_MAGIC and d_ver == DIR_VERSION)
-                if is_dir:
-                    if os.path.exists(dst) and not args.force:
-                        raise FileExistsError(os.path.abspath(dst))
-                    fcnt = _unpack_tarstream_to_directory(tmp_out, dst)
-                    kind_msg = f"{os.path.abspath(dst)} ({fcnt} files)"
-                else:
-                    _atomic_write_stream(dst, lambda wf: shutil.copyfileobj(tmp_out, wf))
-                    kind_msg = os.path.abspath(dst)
+            ticker.stop()
+            with open(dst, "rb") as chk_f:
+                head = chk_f.read(5)
+            is_dir = False
+            if len(head) == 5:
+                d_magic, d_ver = struct.unpack("<4sB", head)
+                is_dir = (d_magic == DIR_MAGIC and d_ver == DIR_VERSION)
+            if is_dir:
+                fd, elnd_tmp = tempfile.mkstemp(prefix=".eulno_tmp_", dir=out_dir)
+                os.close(fd)
+                try:
+                    os.replace(dst, elnd_tmp)
+                    with open(elnd_tmp, "rb") as elnd_f:
+                        fcnt = _unpack_tarstream_to_directory(elnd_f, dst)
+                finally:
+                    try:
+                        if os.path.exists(elnd_tmp):
+                            os.unlink(elnd_tmp)
+                    except OSError:
+                        pass
+                kind_msg = f"{os.path.abspath(dst)} ({fcnt} files)"
+            else:
+                kind_msg = os.path.abspath(dst)
         finally:
             ticker.stop()
 

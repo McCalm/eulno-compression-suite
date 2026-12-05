@@ -4,15 +4,15 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       ELP8 Core Engine (RFC-88/152B Container, Auto-Config & MDL)
 # PROJECT:      EULNO (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX / ECR-2026-12-03)
-# DATE:         2026-12-03 00:56
+# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX + ZERO_SPAWN_EXTRACT)
+# DATE:         2026-12-04 05:42
 #
 # DESCRIPTION:  Implements the IETF RFC draft-heilos-eulno-elp8-00 Big-Endian
 #               container (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD,
-#               automatic config.ini creation, pure-integer Office RAM/CPU scaling
-#               (ECR-2026-12-02), and MDL routing across G0..G11 + B1_SHARK_VORTEX.
+#               automatic config.ini creation, pure-integer Office RAM/CPU scaling,
+#               MDL routing across G0..G11 + B1_SHARK_VORTEX, and zero-spawn
+#               multi-threaded GIL-free C99 stream decompression.
 # ==============================================================================
-
 
 
 import os
@@ -23,7 +23,7 @@ import struct
 import ctypes
 import hashlib
 import configparser
-from concurrent.futures import ProcessPoolExecutor, FIRST_COMPLETED, wait
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, FIRST_COMPLETED, wait
 import numpy as np
 
 from eulno_shark_gears import (
@@ -1144,19 +1144,21 @@ def decompress_file_stream(
     written = 0
     used_modes = {}
     os.environ["EULNO_SHARK_QUIET"] = "1"
-    workers, _, _, _ = resolve_office_hardware_plan(orig_len, mode="max", single_core=single_core)
-    if not single_core and num_chunks > 1 and not (flags & FLAG_ENCRYPTED):
-        pos_peek = in_stream.tell()
-        try:
-            peek_hdr = in_stream.read(27)
-            if len(peek_hdr) >= 27 and peek_hdr[0] == 11:
-                g11_sc = int(peek_hdr[18])
-                if g11_sc >= 1:
-                    avail_b, _ = _get_ram_stats_bytes()
-                    per_w = (192 + g11_sc * 135) * 1024 * 1024 + 2 * MAX_SAFE_CHUNK_SIZE
-                    workers = max(1, min(workers, ((avail_b * 3) // 4) // per_w))
-        finally:
-            in_stream.seek(pos_peek)
+    ini_cfg = load_global_config()
+    _apply_worker_priority(ini_cfg.get("worker_priority", "normal"))
+    avail_b, _ = _get_ram_stats_bytes()
+    phys_cores, _, _ = _detect_hardware_topology()
+    if single_core:
+        workers = 1
+    else:
+        max_w = min(phys_cores, ini_cfg["max_cores"]) if ini_cfg["max_cores"] is not None else phys_cores
+        if sys.platform == "win32":
+            max_w = min(60, max_w)
+        est_chunk = max(4 * 1024 * 1024, orig_len // max(1, num_chunks)) if num_chunks > 0 else DEFAULT_CHUNK_SIZE
+        per_thread_b = max(32 * 1024 * 1024, 3 * est_chunk)
+        ram_cap_w = max(1, ((avail_b * 3) // 4) // per_thread_b)
+        workers = max(1, min(max_w, num_chunks, ram_cap_w))
+
     if progress_cb is not None and num_chunks > 0:
         progress_cb(0, num_chunks, 0, orig_len, "MDL Decoding")
 
@@ -1189,6 +1191,10 @@ def decompress_file_stream(
         if progress_cb is not None:
             progress_cb(idx + 1, num_chunks, written, orig_len, g_name)
 
+    def _decode_one_thread(idx: int, g_id: int, pay: bytes, c_orig: int, anchor: int) -> tuple[int, int, bytes]:
+        plain = decode_gear_payload(g_id, pay, c_orig, phase_anchor=anchor, modulus=mod_val)
+        return idx, g_id, plain
+
     if workers <= 1 or num_chunks <= 1:
         for idx in range(num_chunks):
             if cancel_event is not None and cancel_event.is_set():
@@ -1200,8 +1206,7 @@ def decompress_file_stream(
         max_in_flight = workers + 2
         next_read = next_write = 0
         in_flight, ready = {}, {}
-        prio_mode = load_global_config().get("worker_priority", "normal")
-        pool = ProcessPoolExecutor(max_workers=workers)
+        pool = ThreadPoolExecutor(max_workers=workers)
         try:
             while next_write < num_chunks:
                 if cancel_event is not None and cancel_event.is_set():
@@ -1210,8 +1215,8 @@ def decompress_file_stream(
                 while next_read < num_chunks and (len(in_flight) + len(ready)) < max_in_flight:
                     g_id, c_orig, pay = _read_next_frame(next_read)
                     fut = pool.submit(
-                        _worker_decode_chunk,
-                        (next_read, g_id, pay, c_orig, (s0 + next_read) % mod_val, prio_mode),
+                        _decode_one_thread,
+                        next_read, g_id, pay, c_orig, (s0 + next_read) % mod_val,
                     )
                     in_flight[fut] = next_read
                     next_read += 1
@@ -1227,7 +1232,7 @@ def decompress_file_stream(
                     _commit_plain(next_write, g_id, plain)
                     next_write += 1
         except BaseException:
-            _terminate_pool_workers(pool)
+            pool.shutdown(wait=False, cancel_futures=True)
             raise
         else:
             pool.shutdown(wait=True)
