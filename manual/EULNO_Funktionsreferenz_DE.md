@@ -3,7 +3,7 @@
 
 Funktionsreferenz & Benutzerhandbuch (Functional Reference & User Guide)
 
-Software-Stand: EULNO Shark Engine & CLI Suite v1.3.0 (.elp8)
+Software-Stand: EULNO Shark Engine & CLI Suite v1.4.2-beta (.elp8)
 
 Standardisierung: Konform zu IETF Internet-Draft draft-heilos-eulno-elp8-00
 
@@ -599,9 +599,10 @@ g* = argmin_{g ∈ K} C(T_g(B))
 Beim Entpacken rekonstruiert der Decoder alle Chunks anhand der gespeicherten Gang-IDs, prüft die exakte Gesamtlänge, berechnet in linearer Zeit 𝒪(|X|) den Prüf-Hash H₁ = Hash(Φ⁻¹(C)) und verifiziert in konstanter Zeit 𝒪(1) die Hash-Identität H₁ = H₀ über eine atomare Quarantäne-Datei, bevor die Ausgabedatei freigegeben wird.
 
 
-### 2.6 Ausbaustufe EULNO Shark (v1.3.0): Das 12-Gang-Getriebe (Gänge G7 bis G11 & SHARK_SONAR)
+### 2.6 Ausbaustufe EULNO Shark (v1.4.2-beta): Das 13-Gang-Getriebe (Gänge G7 bis G12 & SHARK_SONAR)
 
-Aufbauend auf den sieben geometrischen und kombinatorischen Basis-Gängen (`G0` bis `G6`) erweitert **EULNO Shark (`v1.3.0`)** das MDL-Automatikgetriebe um fünf spezialisierte Hochleistungs- und Kontext-Gänge (`G7` bis `G11`). Auch in diesen fünf Gängen gilt ausnahmslos das Grundgesetz aus Kapitel 1: **0 VRAM und 0 Fließkomma-Operationen (IEEE 754) im kritischen Vorhersage- und Entropiepfad.**
+Aufbauend auf den sieben geometrischen und kombinatorischen Basis-Gängen (`G0` bis `G6`) erweitert **EULNO Shark (`v1.4.2-beta`)** das MDL-Automatikgetriebe um sechs spezialisierte Hochleistungs- und Kontext-Gänge (`G7` bis `G12`). Auch in diesen sechs Gängen gilt ausnahmslos das Grundgesetz aus Kapitel 1: **0 VRAM und 0 Fließkomma-Operationen (IEEE 754) im kritischen Vorhersage- und Entropiepfad.**
+
 
 - **Gang G7 – `G7_BWT_CONTEXT` (Burrows-Wheeler-Sortierer + Kontext-rANS):**
   Gruppiert identische Zeichenumgebungen über eine statische, speicherfeste 32-KiB-Burrows-Wheeler-Transformation (`BWT`) mit nachgeschaltetem Move-To-Front (`MTF`) und zweistufigem Kontext-rANS. Ideal für schnelle Text- und Protokollverdichtung im Profil `-m fast`.
@@ -643,9 +644,20 @@ Um diese hochdimensionalen Tensor- und Latent-Räume sauber zu durchqueren, füh
   3. **Nachgewiesener Praxis-Nutzen:** Bei rohen `FP32`-KI-Modellgewichten (`.safetensors`, `66,86 MB`) verbessert `B1_SHARK_VORTEX` die verlustfreie Kompression von `90,53 %` (`G8` balanced) auf **`83,42 %` (`+16,58 %` Ersparnis)** – und gewinnt damit über `11 MB` aus reinen Gleitkomma-Tensordaten bei garantierter `SHA-512`-Bit-Identität zurück.
 
 
+### 2.8 Ausbaustufe v1.4.2-beta: Gang G12 (`eulno_shark_pyramid_mixer.dll`) & der 16B-Aligned ELND-v3-Verzeichnis-Bundler
+
+Mit **Version `v1.4.2-beta`** wird das Getriebe um einen dreizehnten Gang (**Gang G12 – `G12_EZF2_RESONATOR`**, implementiert in der nativen C99-Bibliothek `dll/eulno_shark_pyramid_mixer.c` / `.dll`) sowie um den **16-Byte-ausgerichteten ELND-v3-Verzeichnis-Bundler** erweitert:
+
+- **Dreistufige Suchpyramide & 2-Kontext-Integer-Bit-Mixer (`eulno_shark_pyramid_mixer.dll`):**
+  1. **Triple-Pyramid-Gedächtnis:** Verbindet einen 512-Slot-VIP-LFU-Shadow-Cache für häufige Muster, eine schnelle Nahbereichs-Hashkette und ein **16-Byte-ausgerichtetes 21-Bit-Langzeitgedächtnis (LTM)** sowie ein universelles 156-Einträge-Wörterbuch für x64-/PE-/DLL-Maschinencode und XML-/Markup-Strukturen.
+  2. **14-Bit L3-optimierter 2-Kontext-Integer-Bit-Mixer:** Kombiniert die unmittelbare räumliche Byte-Nachbarschaft mit der 2D-Stride-Oberzeile in reiner Ganzzahl-Arithmetik (`0 Float`, `0 VRAM`) und speist einen deterministischen State-12-Bit-Kodierer.
+- **16-Byte-ausgerichteter ELND-v3-Verzeichnis-Bundler (`eulno_pack.py`):**
+  - **Deterministische `SHA-512`-Duplikaterkennung (`ENTRY_REF`):** Identische Dateien innerhalb eines Verzeichnisbaums werden nur einmal gespeichert und bei allen weiteren Vorkommen durch einen verlustfreien Verweis ersetzt.
+  - **Sub-Datei-Erkennung (`ENTRY_SLICE`) & 2.-Ordnung-PCM-Prädiktion (`ENTRY_WAV_D2`):** Erkennt eingebettete Teil-Dateien sowie unkomprimierte `RIFF/WAVE`-Audiodaten und glättet PCM-Samples über eine bijektive 2.-Ordnung-Differenz.
+  - **Striktes 16-Byte-Payload-Alignment:** Jede Einzeldatei im Verzeichnisstrom wird auf eine saubere 16-Byte-Grenze ausgerichtet, sodass die nachgelagerten Stride- und SIMD-Prädiktoren (`G12`, `B1`) direkt auf natürlichen Speicher- und Blockgrenzen einrasten.
+
 
 ---
-
 
 
 ## Kapitel 3: Der praktische User Guide – Bedienung und Praxisbeispiele
@@ -653,9 +665,9 @@ Um diese hochdimensionalen Tensor- und Latent-Räume sauber zu durchqueren, füh
 
 Hinweis zur Datensicherheit im Alltag:
 
-EULNO Shark (`v1.3.0`) sichert jeden Vorgang durch einen kryptografischen SHA-512-Fingerabdruck (Anchor Hash) und eine atomare Quarantäne-Prüfung ab. Trotzdem gilt als gute Praxis für wertvolle Originale: Bewahre wichtige Quelldateien immer in einem eigenen Backup auf und lösche sie erst, wenn du das erstellte `.elp8`-Archiv erfolgreich geprüft oder zur Probe entpackt hast.
+EULNO Shark (`v1.4.2-beta`) sichert jeden Vorgang durch einen kryptografischen SHA-512-Fingerabdruck (Anchor Hash) und eine atomare Quarantäne-Prüfung ab. Trotzdem gilt als gute Praxis für wertvolle Originale: Bewahre wichtige Quelldateien immer in einem eigenen Backup auf und lösche sie erst, wenn du das erstellte `.elp8`-Archiv erfolgreich geprüft oder zur Probe entpackt hast.
 
-Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und alle zwölf Gänge von EULNO Shark kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten, FWHT-Resonatoren oder Speichen-Teilungen kümmern. Der eingebaute MDL-Schiedsrichter übernimmt die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei oder deinen Ordner, und EULNO wählt für jeden einzelnen Datenblock den optimalen Gang.
+Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und alle dreizehn Gänge von EULNO Shark kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten, Pyramid-Mixer oder Speichen-Teilungen kümmern. Der eingebaute MDL-Schiedsrichter übernimmt die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei oder deinen Ordner, und EULNO wählt für jeden einzelnen Datenblock den optimalen Gang.
 
 
 ### 3.1 Die vier wichtigsten Grundbefehle und Optionen im Alltag
@@ -732,7 +744,7 @@ Damit im Alltag weder durch Bedienungsfehler noch durch beschädigte Dateien aus
 
 ## Kapitel 4: Einordnung, Stärkenprofil & physikalische Grenzen
 
-Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von EULNO Shark (`v1.3.0`) gegenüber herkömmlichen Ein-Algorithmus-Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression?
+Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von EULNO Shark (`v1.4.2-beta`) gegenüber herkömmlichen Ein-Algorithmus-Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression?
 
 
 ### 4.1 Einordnung gegenüber klassischen Wörterbuch-Packprogrammen

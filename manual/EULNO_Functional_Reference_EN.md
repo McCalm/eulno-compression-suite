@@ -1,8 +1,9 @@
+
 # EULNO Shark – Deterministic Data Compression
 
 Functional Reference & User Guide
 
-Software Version: EULNO Shark Engine & CLI Suite v1.3.1 (.elp8)
+Software Version: EULNO Shark Engine & CLI Suite v1.4.2-beta (.elp8)
 
 Standardization: Compliant with IETF Internet-Draft `draft-heilos-eulno-elp8-00`
 
@@ -14,7 +15,9 @@ License: GNU Affero General Public License v3.0 (GNU AGPLv3) / Commercial Enterp
 
 Document Status: English Reference Edition (December 2026)
 
+
 ---
+
 
 ## CHAPTER 1: THE FOUNDATION – LOSSLESSNESS & THE 256-HOUR CLOCK
 
@@ -550,9 +553,10 @@ For readers from mathematics, computer science, and the natural sciences, this s
    During decompression, the decoder reconstructs all chunks according to their stored gear IDs, verifies the exact total length, computes the verification hash H₁ = Hash(Φ⁻¹(C)) in linear time 𝒪(|X|), and verifies hash identity H₁ = H₀ in constant time 𝒪(1) via an atomic quarantine file before releasing the output file.
 
 
-### 2.6 EULNO Shark Expansion (v1.3.1): The 12-Gear Transmission (Gears G7 to G11 & SHARK_SONAR)
+### 2.6 EULNO Shark Expansion (v1.4.2-beta): The 13-Gear Transmission (Gears G7 to G12 & SHARK_SONAR)
 
-Building upon the seven geometric and combinatorial baseline gears (`G0` to `G6`), **EULNO Shark (`v1.3.1`)** extends the MDL automatic transmission by five specialized high-performance and context gears (`G7` to `G11`). Across all five gears, the core law from Chapter 1 applies without exception: **0 VRAM and 0 floating-point operations (IEEE 754) in the critical prediction and entropy path.**
+Building upon the seven geometric and combinatorial baseline gears (`G0` to `G6`), **EULNO Shark (`v1.4.2-beta`)** extends the MDL automatic transmission by six specialized high-performance and context gears (`G7` to `G12`). Across all six gears, the core law from Chapter 1 applies without exception: **0 VRAM and 0 floating-point operations (IEEE 754) in the critical prediction and entropy path.**
+
 
 - **Gear G7 – `G7_BWT_CONTEXT` (Burrows-Wheeler Sorter + Context-rANS):**
   Groups identical character contexts via a static, bounded-memory 32-KiB Burrows-Wheeler Transform (`BWT`) followed by Move-To-Front (`MTF`) and two-stage context-rANS. Ideal for fast text and log compression under profile `-m fast`.
@@ -597,16 +601,31 @@ To navigate these high-dimensional tensor and latent spaces cleanly, **EULNO Sha
   3. **Proven Real-World Impact:** On raw `FP32` AI model weights (`.safetensors`, `66.86 MB`), `B1_SHARK_VORTEX` boosts lossless compression from `90.53%` (`G8` balanced) down to **`83.42%` (`+16.58%` saved)**—reclaiming over `11 MB` of pure floating-point tensor data with `SHA-512` bit-exactness.
 
 
+### 2.8 Expansion v1.4.2-beta: Gear G12 (`eulno_shark_pyramid_mixer.dll`) & the 16B-Aligned ELND v3 Directory Bundler
+
+With **version `v1.4.2-beta`**, the transmission adds a thirteenth gear (**Gear G12 – `G12_EZF2_RESONATOR`**, implemented in the native C99 library `dll/eulno_shark_pyramid_mixer.c` / `.dll`) together with the **16-Byte Aligned ELND v3 Directory Bundler**:
+
+- **Three-Stage Search Pyramid & 2-Context Integer Bit-Mixer (`eulno_shark_pyramid_mixer.dll`):**
+  1. **Triple-Pyramid Memory:** Combines a 512-slot VIP-LFU shadow cache for recurring patterns, a fast near-window hash chain, and a **16-byte aligned 21-bit Long-Term Memory (LTM)** alongside a universal 156-entry world dictionary for x64/PE/DLL machine code and XML/markup structures.
+  2. **14-Bit L3-Cached 2-Context Integer Bit-Mixer:** Fuses immediate spatial byte context with the 2D stride upper row in pure integer arithmetic (`0 Float`, `0 VRAM`), driving a deterministic State-12 bit coder.
+- **16-Byte Aligned ELND v3 Directory Bundler (`eulno_pack.py`):**
+  - **Deterministic `SHA-512` Duplicate Deduplication (`ENTRY_REF`):** Identical files anywhere within a directory tree are stored only once and replaced by lossless reference pointers on every subsequent occurrence.
+  - **Embedded Sub-File Slicing (`ENTRY_SLICE`) & 2nd-Order PCM Prediction (`ENTRY_WAV_D2`):** Detects embedded sub-files as well as uncompressed `RIFF/WAVE` audio streams, smoothing PCM samples via a bijective 2nd-order difference operator.
+  - **Strict 16-Byte Payload Alignment:** Every file payload in the directory stream is aligned to a clean 16-byte boundary so downstream stride and SIMD predictors (`G12`, `B1`) lock directly onto natural memory and block boundaries.
+
+
 ---
+
 
 ## Chapter 3: The Practical User Guide – Operation and Real-World Examples
 
 
 **Note on Everyday Data Safety:**
 
-EULNO Shark (`v1.3.1`) protects every operation with a cryptographic SHA-512 fingerprint (Anchor Hash) and atomic quarantine verification. Even so, as good practice for valuable originals: always keep important source files in a separate backup and delete them only after you have verified or test-extracted the created `.elp8` archive.
+EULNO Shark (`v1.4.2-beta`) protects every operation with a cryptographic SHA-512 fingerprint (Anchor Hash) and atomic quarantine verification. Even so, as good practice for valuable originals: always keep important source files in a separate backup and delete them only after you have verified or test-extracted the created `.elp8` archive.
 
-Now that we have looked behind the scenes in Chapter 2 and met all twelve gears of EULNO Shark, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, FWHT resonators, or spoke divisions. The built-in MDL referee handles the entire analysis fully automatically—you simply pass in your file or folder, and EULNO selects the optimal gear for every single data block.
+Now that we have looked behind the scenes in Chapter 2 and met all thirteen gears of EULNO Shark, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, Pyramid Mixers, or spoke divisions. The built-in MDL referee handles the entire analysis fully automatically—you simply pass in your file or folder, and EULNO selects the optimal gear for every single data block.
+
 
 ### 3.1 The Four Essential Core Commands in Daily Use
 
@@ -668,6 +687,7 @@ Depending on the origin of your data, EULNO automatically shifts into different 
 
   What EULNO does: During the 16-KiB noise check, the router immediately recognizes that encrypted or pre-compressed blocks cannot be shrunk further. For those specific blocks, it shifts instantaneously into Gear G0 (Raw Bypass), passes them through 1:1 with zero wasted time, and still protects them with the full cryptographic anchor hash of the `.elp8` container.
 
+
 ### 3.3 Built-In Safety Shields in Daily Operation
 
 To prevent accidental data loss from user error or corrupted files downloaded from the internet, EULNO enforces the strict safety rules of the `.elp8` specification:
@@ -679,7 +699,8 @@ To prevent accidental data loss from user error or corrupted files downloaded fr
 
 ## Chapter 4: Positioning, Strength Profile & Physical Limits
 
-After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of EULNO Shark (`v1.3.1`) compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
+After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of EULNO Shark (`v1.4.2-beta`) compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
+
 
 ### 4.1 Positioning Relative to Classic Dictionary Archivers
 
@@ -687,9 +708,10 @@ Classic general-purpose archivers operate predominantly according to a single fi
 
 In structured numerical spaces, 64-bit sensor logs, multidimensional matrices, or AI weights, however, a pure text dictionary search frequently hits limits because identical numbers rarely recur as long exact byte strings, instead varying smoothly or sitting at fixed cadence intervals (e.g., every 8 bytes). This is precisely where EULNO complements the classic world:
 
-- **Structural Pre-Ordering Ahead of Entropy Coding:** EULNO does not replace proven entropy coding; instead, via Gears G1 through G11, it places a geometric, combinatorial, ring-arithmetic, and neural-resonator preprocessing stage ahead of it that makes hidden order visible in the first place.
+- **Structural Pre-Ordering Ahead of Entropy Coding:** EULNO does not replace proven entropy coding; instead, via Gears G1 through G12, it places a geometric, combinatorial, ring-arithmetic, and neural-resonator preprocessing stage ahead of it that makes hidden order visible in the first place.
 - **Active Integrity Anchor Instead of a Passive Checksum:** Whereas classic formats merely append a checksum at the end of a file, the `.elp8` format couples the cryptographic fingerprint (SHA-256 / SHA-512) directly to wheel geometry and enforces an atomic quarantine check during decompression.
 - **Deliberate Specialization Instead of a One-Size-Fits-All Tool:** On plain prose, highly tuned dictionary archivers often already operate close to the optimum; EULNO delivers its distinctive strength wherever number sequences, 8-byte cadences, sparse bit-planes, 2D tables, or three-dimensional neighborhoods dominate—while also achieving `20.03%` on full 1 GB multilingual XML streams (`enwik9`) via `G11_SHARK_RESONATOR`.
+
 
 ### 4.2 Physical and Mathematical Limits (The Shannon Limit)
 
@@ -704,7 +726,9 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 - **EULNO's Honest Answer (Gear G0 – Raw Bypass)**
   Rather than fighting against these natural laws and inflating random data through futile computation, EULNO identifies incompressible blocks right during the 16-KiB noise check and passes them through unmodified 1:1 via Gear G0 (Raw Bypass). In the worst case, the archive therefore remains virtually the same size as the original—while still benefiting from the full cryptographic protection of the `.elp8` container.
 
+
 ---
+
 
 ## APPENDIX B: GLOSSARY & INDEX OF TECHNICAL STANDARDS
 
