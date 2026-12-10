@@ -27,13 +27,13 @@ Imagine opening a digital file on your computer—a crystal-clear vacation photo
 
 What lies behind a single byte? Picture a small control panel with eight light switches side by side—those are 8 bits. Each individual switch knows only two states: OFF (0) or ON (1). If you systematically try every possible switch combination, you arrive at exactly 256 distinct patterns (from "all eight switches OFF" to "all eight switches ON"). Therefore, every byte in a file is nothing more than a clean, ordinary whole number between 0 and 255. Nothing more, nothing less.
 
-![Figure 1](images/abb_01.png)
+![Figure 1](images/en_abb_01.png)
 
 *Figure 1A: From File to Number – Every byte corresponds to an 8-bit switch panel with exactly 256 possible switch states (0 to 255).*
 
 Here lurks a treacherous trap common to many conventional calculation methods: they leave the safe realm of whole numbers and calculate with floating-point decimals instead—for example, using the famous circle constant π (Pi ≈ 3.14159265…) or repeating fractions like 1/3 (= 0.333333…). Such numbers possess infinitely many decimal places and never terminate. Because a computer's memory is finite, it must eventually truncate and round off such infinite decimals. That is like repeatedly converting currencies, where rounding up and down suddenly makes a cent vanish into thin air. What might only appear as a tiny color tint in a photograph would mean instant total loss in a compressed archive or executable code: a single bit flipped by rounding is enough to crash a program or render your entire archive unopenable forever.
 
-![Figure 2](images/abb_02.png)
+![Figure 2](images/en_abb_02.png)
 
 *Figure 1B: Floating-Point Rounding Collapse vs. Exact Integer Domain – While decimal numbers (such as π) are truncated at memory boundaries and flip bits, EULNO operates exclusively with exact integers from 0 to 255.*
 
@@ -50,13 +50,13 @@ This is precisely where EULNO enforces two ironclad fundamental laws:
    - **The Forward Path (Compression):** Imagine a pixel in an image has brightness value 254 and the pixel right next to it has value 1. Instead of storing the huge jump from 254 to 1 as "−253", EULNO looks at the clock: from 254 across 255 and 0 to 1 is only 3 tiny steps forward (+3)! EULNO therefore records only the small number +3.
    - **The Return Path (Decompression):** When the decompressor later restores the file, it reads the first pixel (254) and the stored step (+3). On the 256-hour clock, it simply advances 3 steps from 254: 255 → 0 → 1. And the exact value 1 is restored!
 
-![Figure 3](images/abb_03.png)
+![Figure 3](images/en_abb_03.png)
 
 *Figure 1C: The 256-Hour Clock (ℤ/256ℤ) in Action – Starting at 254, the hand advances by exactly 3 steps past 255 and 0 to reach 1 (forward step +3) and finds its exact way back during decompression. Jumps across the 255/0 boundary remain completely reversible without overflow or rounding error.*
 
 Because every path on this clock can be traversed forward and backward with absolute uniqueness, EULNO behaves like a jigsaw puzzle: every piece of the original file is uniquely mapped to a piece inside the archive—and placed back into its exact original spot during decompression.
 
-![Figure 4](images/abb_04.png)
+![Figure 4](images/en_abb_04.png)
 
 *Figure 1D: The Exact Puzzle (Bijection) & the SHA-512 Guardian – Every byte returns to its exact origin via the inverse function (Φ⁻¹), while the SHA-512 fingerprint inside the archive header monitors 100% bit-identity.*
 
@@ -124,7 +124,7 @@ Thousands of different file formats exist in the digital world. Yet viewed throu
 - **Ordered Tables and Number Matrices:** An AI model or a database consists of millions of finely graded numerical values organized in fixed columns and layers.
 - **Apparent Random Noise (Maximum Entropy):** By contrast, an already compressed ZIP archive, an MP4 video, or an encrypted file consists of thoroughly scrambled bytes in which no patterns remain.
 
-![Figure 5](images/abb_05.png)
+![Figure 5](images/en_abb_05.png)
 
 *Figure 2.1: Four Fundamental Structural Types of Digital Data (Real-World Disk Examples) – Why EULNO needs a 7-gear transmission: recurring character patterns (e.g., text & code), smooth signal waveforms (e.g., WAV audio & raw images), ordered numerical matrices (e.g., AI models & databases), and high-entropy noise (e.g., ZIP, MP4 & encrypted files).*
 
@@ -132,7 +132,7 @@ A single tool cannot possibly be optimal for all of these different worlds at th
 
 That is why EULNO operates like a state-of-the-art 7-gear automatic transmission (Gears G0 to G6). Before compressing a file, EULNO splits it into manageable 1-MiB blocks (1,048,576 bytes each). For every individual block, the transmission evaluates the appropriate gears and decides strictly according to a single criterion—the so-called MDL principle (Minimum Description Length): whichever gear writes the fewest bytes to disk always wins.
 
-![Figure 6](images/abb_06.png)
+![Figure 6](images/en_abb_06.png)
 
 *Figure 2.2: From File to 1-MiB Block & the 7-Gear Competition – EULNO divides every file into manageable 1-MiB chunks (1,048,576 bytes), sends Gears G0 through G6 into the race, and selects the smallest output for disk storage according to the MDL principle.*
 
@@ -141,14 +141,14 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 1. **The Noise Detector (Instant Neutral Gear):**
    Before engaging a single gear, a fast mathematical test inspects the first 16 KiB of a block to determine whether any structure exists at all. To do this, EULNO measures not only how mixed the byte values are, but also subtracts every byte from its immediate predecessor. Only when both the bytes themselves and their neighbor-to-neighbor distances are completely chaotic (like rolling dice) does EULNO classify the block as genuine random noise. In that case, the transmission immediately shifts into neutral (Gear G0) and copies the block 1:1 with zero wasted time. This mathematically guarantees that an already compressed file is never artificially inflated.
 
-![Figure 7](images/abb_07.png)
+![Figure 7](images/en_abb_07.png)
 
 *Figure 2.3: The 16-KiB Noise Detector (Quick Sample) – EULNO performs a dual check on the first 16,384 bytes (1/64 of a 1-MiB block) for value distribution (H₀) and neighbor differences (H₁): if both exhibit pure random noise like rolling dice, the transmission immediately shifts into neutral (Gear G0) and copies the block 1:1 without expansion.*
 
 2. **The 32-KiB Test Drive (Split-Probe):**
    The two ultra-fast baseline gears (Gear G1 and Gear G6) run directly across the entire 1-MiB block. By contrast, the four more compute-intensive specialist gears (Gears G2 through G5) first take a brief "test drive" on a 32-KiB test track. Rather than simply sampling the very beginning of the block—since many audio tracks start with several seconds of digital silence, which would skew the test—EULNO concatenates 16 KiB from the start of the block with 16 KiB from the exact center of the block. Only the single specialist gear that beats both baseline gears on this test track is permitted to process the full 1-MiB block.
 
-![Figure 8](images/abb_08.png)
+![Figure 8](images/en_abb_08.png)
 
 *Figure 2.4: The 32-KiB Test Drive (Split-Probe) – EULNO combines 16 KiB from the start of the block and 16 KiB from the middle of the block into a 32,768-byte test track so digital silence at the start of a file does not distort the result. Only the specialist gear (G2 to G5) that beats both baseline gears (G1 and G6) here is allowed to process the full 1-MiB block.*
 
@@ -158,14 +158,14 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 - **Gear G0 – Direct Gear (Raw Bypass)**
   EULNO's safety anchor. Whenever no other gear can shrink the block, the block is stored unmodified.
 
-![Figure 9](images/abb_09.png)
+![Figure 9](images/en_abb_09.png)
 
 *Figure 2.6: Gear G0 – Direct Gear (Raw Bypass) – When a 1-MiB data block is already optimally packed and cannot be reduced by any other gear, EULNO takes the direct bypass lane and stores the unmodified original data (raw bytes) 1:1 without any expansion.*
 
 - **Gear G1 – Turbo-ZigZag (The Universal Difference Artist)**
   Gear G1 is EULNO's versatile workhorse and comes into play whenever data is not purely chaotic, exhibiting smooth transitions, trends, or recurring intervals—such as in audio files, sensor readings, images, or AI tables. Instead of storing each byte as a large standalone value, Turbo-ZigZag computes the intervals (differences) between neighboring values and arranges small positive and negative deviations neatly around zero.
 
-![Figure 10](images/abb_10.png)
+![Figure 10](images/en_abb_10.png)
 
 *Figure 2.7: Gear G1 – Turbo-ZigZag (The Universal Difference Artist) Overview – Through targeted difference calculation and dynamic striding, EULNO transforms correlated raw data into a highly compressible stream of small deviations and achieves the smallest possible block for the .elp8 archive.*
 
@@ -173,7 +173,7 @@ Three simple everyday examples illustrate exactly how this works:
 
 Imagine driving steadily along a highway and recording your odometer reading every 6 minutes: 10 km, 20 km, 30 km, 40 km (so you are traveling at an exact 100 km/h). Instead of storing these steadily growing odometer readings, you simply record how far you drove since the previous measurement (constant speed, order k = 1): +10, +10, +10. Rising numbers turn into a monotonous sequence of identical numbers—a dream for any compression algorithm!
 
-![Figure 11](images/abb_11.png)
+![Figure 11](images/en_abb_11.png)
 
 *Figure 2.8: Gear G1 (Order k = 1) – The Odometer Principle: Instead of storing continuously growing odometer readings (10 km, 20 km, 30 km, 40 km) at fixed time intervals, EULNO records only the distance traveled since the previous reading (+10, +10, +10) and turns a rising staircase into a flat line.*
 
@@ -183,57 +183,57 @@ What if you accelerate steadily, so that your distance-time curve rises smoothly
 
 – Now subtracting a second time (acceleration / curvature), we obtain: 2, 2! Suddenly, even the curved trajectory becomes completely flat!
 
-![Figure 12](images/abb_12.png)
+![Figure 12](images/en_abb_12.png)
 
 *Figure 2.9: Gear G1 (Order k = 2) – Flattening a Curve: By subtracting twice, the rising distance-time curve (10, 12, 16, 22) is reduced via velocity (2, 4, 6) into a completely flat line (+2, +2), while the two stored initial values (anchors 10 and 2) guarantee bit-exact reconstruction.*
 
 Yet how does EULNO find its way back from these flattened numbers to the exact original curve during decompression? Simply by reversing the process and summing the stored values twice in succession using the two initial anchors (10 and 2):
 
-![Figure 13](images/abb_13.png)
+![Figure 13](images/en_abb_13.png)
 
 *Figure 2.10: Gear G1 (Order k = 2) – The Return Path (Decompression): From the two stored anchors (10 and 2) together with the flat differences (+2, +2), EULNO sums twice in succession to reconstruct first the velocity (2, 4, 6) and then bit-identically the original curve (10, 12, 16, 22).*
 
 In a real file, however, related numbers do not always sit directly side by side. Picture a multidimensional data block (such as a photo, a 3D model, or an AI matrix) as a Rubik's cube composed of many individual rows and stacked slices. Because a computer's memory only knows a single linear sequence, all rows and slices of the cube are unrolled into memory like one long measuring tape. So that EULNO can still look left (stride s = 1), up (s = 32), or an entire 3D layer backward (s = 512 or 1024), Gear G1 tests multiple stride distances s.
 
-![Figure 14](images/abb_14.png)
+![Figure 14](images/en_abb_14.png)
 
 *Figure 2.11: The Strided Memory Principle – Left: A spatial 3D data cube with neighbors along width (s = 1), height (s = 32), and depth (s = 512). Right: Inside linear computer memory, all bytes lie sequentially like a measuring tape, enabling EULNO to look three-dimensionally through the file via targeted strides (s).*
 
 So the decompressor never has to guess which stride s and how many difference orders k were used during compression, EULNO places a tiny blueprint at the very beginning of the compressed block: a 3-byte profile header (2 bytes for stride s, 1 byte for order k) followed by the very first s · k initial values stored unchanged as anchors. Only after those come the flattened differences. Upon opening the block, the decoder immediately holds every starting anchor and the exact reconstruction blueprint in its hands.
 
-![Figure 15](images/abb_15.png)
+![Figure 15](images/en_abb_15.png)
 
 *Figure 2.12: Gear G1 – The 3-Byte Header & Anchor Values (Block Layout) – Top: Every compressed G1 block begins with a 3-byte profile header (stride s and order k) plus the unmodified s · k initial anchors, followed by the flattened differences. Bottom: How the decompressor reads this blueprint step by step to reconstruct the block bit-identically.*
 
 And so that no value ever drops below zero or exceeds the byte limit of 255 during subtraction and re-summation, all arithmetic steps of Gear G1 operate closed inside our 256-hour clock (ℤ/256ℤ). Regardless of how many difference orders EULNO applies during compression, the decoder simply advances the hand around the exact same dial by the exact same steps during decompression, restoring every single byte bit-identically.
 
-![Figure 16](images/abb_16.png)
+![Figure 16](images/en_abb_16.png)
 
 *Figure 2.13: Gear G1 on the 256-Hour Clock (ℤ/256ℤ) – Left (Compression): All difference steps (k = 1 and k = 2) execute closed on the dial from 0 to 255, preventing negative numbers or overflows. Right (Decompression): During reconstruction, the hand advances using the stored anchors by the exact same steps, restoring every original byte value bit-identically.*
 - **Gear G2 – Hex-Nibble Transposition (The 64-Column Trick)**
   Every byte (8 light switches) can be cleanly split into two half-bytes of 4 light switches each—so-called nibbles (values from 0 to 15). EULNO arranges these half-bytes into a table with 64 columns and then reads them column-by-column from top to bottom rather than row-by-row. Why? Because in binary files or AI tables, the exact same sign or exponent bits frequently appear at the exact same column offset. Reading down columns suddenly aligns hundreds of identical values consecutively! During decompression, the table is simply transposed back.
 
-![Figure 17](images/abb_17.png)
+![Figure 17](images/en_abb_17.png)
 
 *Figure 2.14: Gear G2 – Hex-Nibble Transposition (The 64-Column Trick) – EULNO splits every byte into its coarse high nibble and fine low nibble and aligns them vertically across 64 columns, grouping identical half-bytes into long, highly compressible runs.*
 
 Yet how does EULNO remember inside the compressed file which half-bytes belong together without wasting extra storage space? Quite simply: because two 4-bit half-bytes combine back into one full 8-bit byte, EULNO packs two transposed high nibbles together into a new byte—followed immediately by two transposed low nibbles. The total byte count prior to entropy coding therefore remains identical (first half: all high nibbles; second half: all low nibbles). Inside the tiny block header of the .elp8 archive, EULNO records only the tag "Gear G2" and the original block length N. During decompression, the decoder splits the stream cleanly down the middle, reverses the 64-column transposition, and reassembles every high and low nibble bit-identically into its original byte.
 
-![Figure 18](images/abb_18.png)
+![Figure 18](images/en_abb_18.png)
 
 *Figure 2.15: Gear G2 – Packing & Reassembly (The Return Path) – Top: Inside the archive, pairs of transposed high nibbles (first half N/2) and pairs of low nibbles (second half N/2) are packed into full bytes with zero overhead and tagged via the block header (G2 | Length N). Bottom: During decompression, the decoder splits the stream at the midpoint, reverses the 64-column transposition, and recombines every high and low nibble bit-identically into its original byte.*
 
 - **Gear G3 – The 3D Tetrahedron Space (Sparse-rANS – The Spatial Block Sorter)**
   Many modern files—from 3D models and medical tomographic scans to the internal numerical spaces of artificial intelligences (the so-called Latent Space)—are not structured one-dimensionally like a long sentence, but possess a genuine spatial structure along multiple axes (width X, height Y, and depth Z). If an archiver simply read such data rigidly row by row, spatially adjacent values would be torn apart. Gear G3 therefore treats the data block as a three-dimensional structure and reorders related neighbors in space before actual compression begins.
 
-![Figure 19](images/abb_19.png)
+![Figure 19](images/en_abb_19.png)
 
 *Figure 2.16: Gear G3 – Tetra3D (The Spatial Block Sorter) Overview – EULNO maps the data block into a three-dimensional coordinate space (X, Y, Z), groups spatially adjacent values via tetrahedron clusters, and produces a highly ordered, 100% losslessly reversible data stream.*
 
 1. **The 3D Data Space & the Bridge to AI Latent Space (X, Y, Z)**
    Picture a cube made of many tiny building blocks (voxels)—just like a 3D-printed model or the stacked slices of a CT scan. Modern AI models likewise store their knowledge in precisely such multidimensional numerical spaces (tensors and latent spaces), where related features such as "color," "shape," or "meaning" lie spatially close together. Because a computer's memory only knows a single flat chain of bytes, Gear G3 virtually folds this one-dimensional stream back into a three-dimensional coordinate grid of width (X), height (Y), and depth (Z) in its first step. This immediately reveals which values are true direct neighbors in space.
 
-![Figure 20](images/abb_20.png)
+![Figure 20](images/en_abb_20.png)
 
 *Figure 2.17: From Single Voxel to 4-Point Pyramid (Tetrahedron) – A voxel is the three-dimensional counterpart to a picture element (pixel). By connecting a voxel with its three direct neighbors along width (X), height (Y), and depth (Z), EULNO forms a compact 4-point pyramid (tetrahedron) that captures all three spatial directions simultaneously.*
 
@@ -245,19 +245,19 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    A small cube with 8 corner points would be twice as large and would already blur fine edges or transitions inside a 3D model or AI space. By contrast, the 4-point pyramid is mathematics' smallest possible 3D tool: with minimal footprint, it reaches simultaneously across width, height, and depth, keeping related neighbors as tight and sharp as possible.
 
-![Figure 21](images/abb_21.png)
+![Figure 21](images/en_abb_21.png)
 
 *Figure 2.18: Gear G3 – From 3D Block to Ordered Sequence – EULNO decomposes the entire three-dimensional data cube into 4-point pyramids (tetrahedra), groups spatially related neighbors along X, Y, and Z together, and lines them up into a smooth, highly compressible byte sequence.*
 
    Because every 4-point pyramid is formed according to a strictly deterministic coordinate rule (X, Y, Z), EULNO never needs to store individual position tables: during decompression, the decoder restores the ordered byte sequence back to its exact original voxel coordinates inside the 3D cube using the spatial dimensions recorded in the block header.
 
-![Figure 22](images/abb_22.png)
+![Figure 22](images/en_abb_22.png)
 
 *Figure 2.19: Gear G3 – The Return Path (Unpacking into the 3D Cube) – Using the standard grid dimensions (G3 | X, Y, Z) stored in the block header, the decoder routes the sorted byte sequence via the inverse Tetra3D rule back to its exact original voxel positions inside the 3D data cube—100% losslessly and without position tables.*
 
    Yet what exactly does this "strictly deterministic coordinate rule" look like? Picture the 3D data cube as a large building complex made of many small 2×2×2 room cubes. For each of these small rooms, the EULNO blueprint defines a fixed, immutable index template: first, the four corners of the first pyramid are gathered according to a fixed coordinate scheme (for example, corner (0,0,0), corner (1,1,0), corner (1,0,1), and corner (0,1,1)), followed immediately by the four opposite corners of the second pyramid. Because both encoder and decoder carry the exact same index template hard-coded in their program logic, EULNO never needs to store a single position table.
 
-![Figure 23](images/abb_23.png)
+![Figure 23](images/en_abb_23.png)
 
 *Figure 2.20: Gear G3 – The Fixed Coordinate Template Inside the 2×2×2 Cube – Every small 2×2×2 building block (8 voxels) is decomposed according to an immutable blueprint rule into two complementary 4-point pyramids (Pyramid A: (0,0,0), (1,1,0), (1,0,1), (0,1,1) and Pyramid B: the 4 opposite corners). Because encoder and decoder share the identical template in code, not a single position table is required.*
 
@@ -265,7 +265,7 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Yet why does clever reordering alone ultimately save disk space? Quite simply: Gear G3 does not alter the numbers themselves yet, but acts like a skilled librarian creating perfect order on the shelves. When the four corners of a pyramid lie directly adjacent inside a real 3D object or AI model, they almost always share very similar or even identical values (such as similar color, brightness, or weight values). By placing these four neighbors directly back-to-back in the data stream, EULNO creates long, calm runs of nearly identical numbers. Precisely such calm runs can be condensed in the immediately following final compression stage to a tiny fraction of their original size—whereas the prior jumble would barely have shrunk at all.
 
-![Figure 24](images/abb_24.png)
+![Figure 24](images/en_abb_24.png)
 
 *Figure 2.21: Gear G3 – Why Reordering Saves Space (The Librarian Trick) – Left: In unsorted memory, the eight values jump wildly up and down (18, 205, 19, 204, 20, 205, 18, 203) and compress poorly. Right: Through Tetra3D ordering, the four spatially adjacent corners of each pyramid sit directly side by side (Pyramid 1: 18, 19, 20, 18 and Pyramid 2: 205, 204, 205, 203)—these calm runs of four can then be condensed to a fraction of their size.*
 
@@ -275,11 +275,11 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 1. **X-Ray Vision: Why 8 Transparent Sheets Suddenly Bring Stillness to Numbers**
    Recall our mental image from Chapter 1: every byte consists of 8 light switches (bits) from left (Bit 7, the large 128-switch) to right (Bit 0, the small 1-switch). When numbers in a file vary only slightly—for example, 12, 14, 13, 15—the overall numeric display changes constantly. Yet when inspecting individual switch positions separately, something remarkable happens: the upper switches remain completely OFF (0) across hundreds of bytes. EULNO therefore places all first switches onto Sheet 7, all second switches onto Sheet 6, and so forth down to Sheet 0. Additionally, on each sheet, EULNO compares every new row against the preceding row (via XOR difference), turning even a sheet full of ones into a calm surface of almost pure zeros.
 
-![Figure 25](images/abb_25.png)
+![Figure 25](images/en_abb_25.png)
 
 *Figure 2.22: Gear G4 (Stage 1) – X-Ray Vision Across 8 Bit-Planes – While the total value of the sequence 12, 14, 13, 15 changes continuously, the upper switches (Sheet 7 through Sheet 4) remain completely at 0. By separating bytes into eight transparent bit sheets, EULNO isolates the calm upper layers from the active lower bits.*
 
-![Figure 26](images/abb_26.png)
+![Figure 26](images/en_abb_26.png)
 
 *Figure 2.23: Gear G4 – Bit-Planes & Pascal's Triangle (X-Ray Vision) Overview – Like X-ray films, EULNO splits every byte into eight individual bit-planes (Bit 7 down to Bit 0) and losslessly converts sparse 64-bit rows into a tiny combinatorial rank index using Pascal's Triangle (e.g., 11 bits instead of 64 bits).*
 
@@ -294,7 +294,7 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
    - **Row 3:** 1   3   3   1   (since 1 + 2 = 3 and 2 + 1 = 3)
    - **Row 4:** 1   4   6   4   1   (since 1 + 3 = 4, 3 + 3 = 6, and 3 + 1 = 4)
 
-![Figure 27](images/abb_27.png)
+![Figure 27](images/en_abb_27.png)
 
 *Figure 2.24: Pascal's Triangle – Zero-Based Indexing – Left: Mathematicians count the apex as Row 0, making Row 4 the fifth line from the top (1 – 4 – 6 – 4 – 1). Right: Within each row, counting also starts on the left at position 0 (0 of 4 switches), so position 2 in the center yields the number 6 (exactly 6 ways to turn on 2 of 4 switches).*
 
@@ -310,7 +310,7 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Let us look at this exact number 6 from Row 4 in practice: imagine a small row of 4 light switches of which exactly 2 are turned on (1 = ON, 0 = OFF). Pascal's Triangle not only reveals immediately that exactly 6 distinct patterns exist—it also allows EULNO to number each pattern uniquely from Rank 1 to Rank 6:
 
-![Figure 28](images/abb_28.png)
+![Figure 28](images/en_abb_28.png)
 
 *Figure 2.25: Combinatorics – All 6 Possibilities ("2 out of 4") at a Glance – The number 6 in Row 4 of Pascal's Triangle shows that there are exactly six distinct combinations for turning on 2 of 4 switches. Instead of storing all four switches individually, EULNO simply records their unique rank index (Rank 1 through Rank 6).*
 
@@ -320,20 +320,20 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
    - **During Compression (Packing):** Instead of storing all 64 bits individually, EULNO records only the count of ones (k = 2, requiring 7 bits) and the unique combinatorial rank index of this pattern. Because all 2,016 possible ranks can be indexed using just 11 bits (2¹¹ = 2,048), the rank index of an entire 64-bit row shrinks to a compact 11 bits (18 bits total instead of 64 bits—a saving of over 71 percent, completely without estimation).
    - **During Decompression (Unpacking):** The decompressor reads the count k and the stored rank index and simply traces the corresponding combinatorial path back through Pascal's Triangle. In doing so, it restores every single 1 and every single 0 bit-identically back to its original position in the 64-bit row before merging the eight bit sheets back into the exact original bytes.
 
-![Figure 29](images/abb_29.png)
+![Figure 29](images/en_abb_29.png)
 
 *Figure 2.26: Gear G4 – The Return Path (Unpacking from the Rank Index) – Left: The decompressor reads the count of ones (k = 2) and the compact 11-bit rank index. Center: Using Pascal's Triangle, it looks up the exact positions of the ones and restores the complete 64-bit row bit-identically. Right: Finally, the eight reconstructed bit sheets are merged back into the original bytes (12, 14, 13, 15).*
 
    You might now wonder: how huge must this Pascal's Triangle inside the computer actually be to cover every possibility of a 64-bit row? The answer is surprisingly modest: the triangle consists of exactly 65 rows (Row 0 through Row 64) containing 2,145 individual numbers in total—and occupies a tiny 17 kilobytes in memory, less space than a single small icon. Yet immense computational power resides within it: while ones always sit at the outer edges (representing "all switches OFF" or "all switches ON"), the central entry of Row 64 ("32 out of 64") reveals that over 1.83 quintillion distinct ways exist to turn on exactly half of the 64 switches—and EULNO locates any arbitrary combination among them in a few nanoseconds.
 
-![Figure 30](images/abb_30.png)
+![Figure 30](images/en_abb_30.png)
 
 *Figure 2.27: The 64-Bit Pascal's Triangle – Tiny in Memory, Immense in Power – Left: The complete triangle up to Row 64 (65 rows with 2,145 numbers) occupies just 17 kilobytes in RAM—less space than a small icon. Right: Yet the central position alone ("32 of 64 switches ON") encompasses exactly 1,832,624,140,942,590,534 (over 1.83 quintillion) possible combinations, which EULNO looks up in a few nanoseconds.*
 
 - **Gear G5 – Short-Term Memory (MTF + 3D Tetrahedron)**
   Many files—such as texts, source code, database tables, or structured logs—do not consist of smooth numerical waves, but of a limited vocabulary of characters and byte values that reappear repeatedly at short intervals. For precisely such cases, EULNO features built-in short-term memory: Gear G5 combines the Move-To-Front (MTF) transform with our already familiar 3D Tetrahedron engine. Frequently used values shoot straight to the top at position 0 like books on a desk stack, turning a restless data stream into a long sequence of zeros that is then spatially compressed.
 
-![Figure 31](images/abb_31.png)
+![Figure 31](images/en_abb_31.png)
 
 *Figure 2.28: Gear G5 – Short-Term Memory (MTF + 3D Tetrahedron) Overview – EULNO moves frequently occurring byte values to the top at position 0 like a stack of books via the Move-To-Front principle (1), thereby converting the data into a calm stream of zeros (2), and subsequently compresses it via the 3D Tetrahedron engine (3) 100% losslessly.*
 
@@ -348,14 +348,14 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Thus, the letter sequence "B, B, B, A" becomes the compact numerical sequence "1, 0, 0, 1". The more frequently specific values or patterns alternate or repeat in a file, the longer the runs of zeros and ones grow—ideal fuel for subsequent compression.
 
-![Figure 32](images/abb_32.png)
+![Figure 32](images/en_abb_32.png)
 
 *Figure 2.29: Gear G5 (Stage 1) – The Stack of Books in Action (Move-To-Front) – Starting from the ordered initial stack (A, B, C, D at positions 0 through 3), EULNO records the current position index of each symbol read and immediately moves it to the top at position 0. Thus, "B, B, B, A" becomes the calm sequence "1, 0, 0, 1".*
 
 2. **The Double Team (MTF + 3D Tetrahedron): Why EULNO Sorts Twice in Succession**
    After the stack-of-books trick (MTF), the data already consists solely of very small rank indices—like our sequence "1, 0, 0, 1" from the example above. Yet whenever entire records, table rows, or code structures repeat regularly, that exact pattern recurs alternately (such as "1, 0, 0, 1" in the first row and again "1, 0, 0, 1" in the second row—8 numbers in total). Precisely here, Gear G5 engages its second engine and sends the MTF rank indices directly through the already familiar 3D Tetrahedron sorter: just like the 2×2×2 cube in Gear G3, two 4-point pyramids interlock here. The first pyramid collects the four zeros at its four corners, while the second pyramid gathers the four ones—producing two long, calm runs ("0, 0, 0, 0 | 1, 1, 1, 1"). Only this interplay extracts maximum compression from structured files.
 
-![Figure 33](images/abb_33.png)
+![Figure 33](images/en_abb_33.png)
 
 *Figure 2.30: Gear G5 (Stage 2) – The Double Team (MTF + 3D Tetrahedron) – Left: The MTF output yields our compact rank-index sequence from Stage 1 across two recurring rows (8 numbers total: 1, 0, 0, 1 and 1, 0, 0, 1). Center & Right: Two 4-point pyramids (Tetrahedron A for the four zeros, Tetrahedron B for the four ones) gather all 8 values spatially and align them into solid chains of identical numbers (0, 0, 0, 0 | 1, 1, 1, 1).*
 
@@ -364,7 +364,7 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    In the first decompression step, the decoder holds the two sorted groups of four: "0, 0, 0, 0" (for Tetrahedron A) and "1, 1, 1, 1" (for Tetrahedron B). Yet how does it know the original order in which these eight numbers stood? Here the exact same fixed 3D coordinate template inside the 2×2×2 spatial cube applies as in Gear G3 (our two rows of four are merely the flat unrolled memory view of this cube): during compression, Tetrahedron A collected the four zero positions in space and Tetrahedron B collected the four one positions. Because the decoder carries the exact same template hard-coded in its blueprint, it simply distributes the four zeros from Tetrahedron A and the four ones from Tetrahedron B back into their original spatial slots. Immediately, the exact MTF rank sequences "1, 0, 0, 1" and "1, 0, 0, 1" stand ready again—without storing a single extra bit.
 
-![Figure 34](images/abb_34.png)
+![Figure 34](images/en_abb_34.png)
 
 *Figure 2.31: Gear G5 (Stage 3a) – Reversing the 3D Tetrahedron – Using the hard-coded 3D coordinate template inside the 2×2×2 cube, the decoder returns the four zeros of Tetrahedron A and the four ones of Tetrahedron B to their original spatial positions, reconstructing the exact MTF rank sequences (1, 0, 0, 1 and 1, 0, 0, 1) bit-identically.*
 
@@ -377,14 +377,14 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Thus, "1, 0, 0, 1" turns bit-identically back into the original character sequence "B, B, B, A" (and across both rows back into "B, B, B, A, B, B, B, A"). Because encoder and decoder use the identical standard initial stack and move every accessed item identically to the top, EULNO requires not a single additional byte of storage for this short-term memory.
 
-![Figure 35](images/abb_35.png)
+![Figure 35](images/en_abb_35.png)
 
 *Figure 2.32: Gear G5 (Stage 3b) – The Stack of Books in Reverse (MTF Inversion) – Starting from the identical standard initial stack (A, B, C, D at positions 0 through 3), the decoder reads the rank indices (1, 0, 0, 1) sequentially, outputs the located symbol, and moves it to the top. This reconstructs the exact original sequence "B, B, B, A" 100% losslessly without any auxiliary table.*
 
 - **Gear G6 – The Wheel-8 Spiral (The Cadence Sorter for Recurring 8-Byte Rhythms)**
   Many modern files—such as 64-bit measurements, scientific floating-point numbers, multi-channel audio tracks, or structured software packages—beat to a strict 8-byte cadence. If an archiver simply read this stream rigidly from left to right, completely different byte roles (such as sign, coarse magnitude, and fine fractional digits) would sit jumbled right next to one another. Gear G6 therefore winds the data stream onto a spiral wheel with exactly eight spokes (Spoke 0 through Spoke 7): every byte lands on the exact spoke matching its cadence position, aligning all values of the same role into smooth, calm tracks before final compression shrinks them to a fraction of their original size.
 
-![Figure 36](images/abb_36.png)
+![Figure 36](images/en_abb_36.png)
 
 *Figure 2.33: Gear G6 – The Wheel-8 Spiral Overview – EULNO routes recurring 8-byte cadences (1) onto a virtual spiral wheel with eight spokes (2), grouping matching cadence positions (Spoke 0 through Spoke 7) into smooth, uniform tracks that are then compressed 100% losslessly (3).*
 
@@ -399,11 +399,11 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Looking at these three readings stacked vertically, tremendous stillness is immediately apparent: the front portion (0, 64, 0, 0, 0, 12) remains completely identical across all three readings, while only the trailing bytes advance gently (85 → 86 → 87 and 140 → 142 → 145). Yet in computer memory, these numbers are not stacked vertically, but laid out as one long, flat row: "0, 64, 0, 0, 0, 12, 85, 140, 0, 64, 0, 0, 0, 12, 86, 142 …". Related bytes thus always sit exactly 8 steps apart, while completely different byte roles jump up and down in between like a jagged zigzag wave.
 
-![Figure 37](images/abb_37.png)
+![Figure 37](images/en_abb_37.png)
 
 *Figure 2.34: Gear G6 (Stage 1a) – Anatomy of a 64-Bit Number Across 8 Bytes – Every 64-bit number occupies exactly 8 bytes in memory (Byte 0 through Byte 7), with each cadence slot performing a fixed role: from the coarse head and magnitude at the front through the midsection to the fine fractional details at the rear.*
 
-![Figure 38](images/abb_38.png)
+![Figure 38](images/en_abb_38.png)
 
 *Figure 2.35: Gear G6 (Stage 1b) – Three 64-Bit Cadences in Linear Memory – While the leading bytes (0, 64, 0, 0, 0, 12) remain identical across all three measurements and only the trailing positions shift slightly (85 → 86 → 87 and 140 → 142 → 145), related byte roles sit exactly 8 steps apart in linear memory.*
 
@@ -423,7 +423,7 @@ Yet how does EULNO remember inside the compressed file which half-bytes belong t
 
    Instead of a wildly jumping zigzag series, all eight byte roles now lie neatly aligned in dedicated tracks. Six of the eight spokes contain nothing but identical number sequences, and even on Spokes 6 and 7 the values follow a calm, nearly straight line—prime material for subsequent refinement and final compression.
 
-![Figure 39](images/abb_39.png)
+![Figure 39](images/en_abb_39.png)
 
 *Figure 2.36: Gear G6 (Stage 2) – The 8-Spoke Spiral Wheel in Action – Left: The three consecutive 64-bit readings M1, M2, and M3, each with eight byte positions (0 to 7). Right: By winding them onto the eight spokes of the spiral wheel, EULNO cleanly separates the distinct byte roles, producing eight calm, uniform individual tracks (Spoke 0 through Spoke 7).*
 
@@ -466,7 +466,7 @@ Every `.elp8` file begins with a strictly standardized, self-describing header r
 
 Below the header follow the individual compressed data blocks (chunks), each framed by a compact 9-byte header: 1 byte for the selected gear (G0 to G6), 4 bytes for the block's original size, and 4 bytes for its compressed size.
 
-![Figure 40](images/abb_40.png)
+![Figure 40](images/en_abb_40.png)
 
 *Figure 2.38: Overall Architecture of the EULNO MDL Auto-Router (7-Gear System G0–G6) and the `.elp8` Archive – Every 1-MiB data block first passes a rapid noise check (16 KiB). Random data routes directly via Gear G0 (Raw Bypass) into the archive, while structured data is evaluated in parallel across the full-block gears (G1, G6) and the winner of the 32-KiB Split-Probe (from G2 to G5). The MDL referee ("Smallest Size Wins") selects the smallest representation for each block and writes it losslessly together with its block header into the `.elp8` archive.*
 
@@ -584,7 +584,7 @@ While the twelve gears (`G0` through `G11`) cover general byte streams, 3D grids
 To navigate these high-dimensional tensor and latent spaces cleanly, **EULNO Shark (`v1.3.2-beta`)** introduces a dedicated native C99 booster stage (`dll/eulno_shark_vortex.c`) available in profiles `-m max` and `-m competition`: **`B1_SHARK_VORTEX`**.
 
 
-![Figure 41](images/abb_41.png)
+![Figure 41](images/en_abb_41.png)
 *Figure 2.39: Booster `B1_SHARK_VORTEX` — The 4-Lane Helix Drill navigating multi-dimensional latent spaces (`S = 1..4`) and aligning `FP32`/`FP16`/`RGB24` lanes into smooth tracks ahead of `rANS-256` coding.*
 
 
@@ -603,15 +603,45 @@ To navigate these high-dimensional tensor and latent spaces cleanly, **EULNO Sha
 
 ### 2.8 Expansion v1.4.2-beta: Gear G12 (`eulno_shark_pyramid_mixer.dll`) & the 16B-Aligned ELND v3 Directory Bundler
 
-With **version `v1.4.2-beta`**, the transmission adds a thirteenth gear (**Gear G12 – `G12_EZF2_RESONATOR`**, implemented in the native C99 library `dll/eulno_shark_pyramid_mixer.c` / `.dll`) together with the **16-Byte Aligned ELND v3 Directory Bundler**:
+With **version `v1.4.2-beta`**, the transmission adds a thirteenth gear (**Gear G12 – `G12_EZF2_RESONATOR`**, implemented in the native C99 library `dll/eulno_shark_pyramid_mixer.c` / `.dll`) together with the **16-Byte Aligned ELND v3 Directory Bundler**. Whereas earlier gears either search for geometric patterns (such as Gears G3 and G6) or evaluate recurring words and number sequences (such as Gear G11), Gear G12 unites a multi-tiered memory architecture with fine bit-by-bit prediction—and, like every EULNO gear, runs completely without a graphics card (`0 VRAM`) and without floating-point decimals (`0 Float`).
 
-- **Three-Stage Search Pyramid & 2-Context Integer Bit-Mixer (`eulno_shark_pyramid_mixer.dll`):**
-  1. **Triple-Pyramid Memory:** Combines a 512-slot VIP-LFU shadow cache for recurring patterns, a fast near-window hash chain, and a **16-byte aligned 21-bit Long-Term Memory (LTM)** alongside a universal 156-entry world dictionary for x64/PE/DLL machine code and XML/markup structures.
-  2. **14-Bit L3-Cached 2-Context Integer Bit-Mixer:** Fuses immediate spatial byte context with the 2D stride upper row in pure integer arithmetic (`0 Float`, `0 VRAM`), driving a deterministic State-12 bit coder.
-- **16-Byte Aligned ELND v3 Directory Bundler (`eulno_pack.py`):**
-  - **Deterministic `SHA-512` Duplicate Deduplication (`ENTRY_REF`):** Identical files anywhere within a directory tree are stored only once and replaced by lossless reference pointers on every subsequent occurrence.
-  - **Embedded Sub-File Slicing (`ENTRY_SLICE`) & 2nd-Order PCM Prediction (`ENTRY_WAV_D2`):** Detects embedded sub-files as well as uncompressed `RIFF/WAVE` audio streams, smoothing PCM samples via a bijective 2nd-order difference operator.
-  - **Strict 16-Byte Payload Alignment:** Every file payload in the directory stream is aligned to a clean 16-byte boundary so downstream stride and SIMD predictors (`G12`, `B1`) lock directly onto natural memory and block boundaries.
+![Figure 42](images/en_en_abb_42.png)
+
+*Figure 2.40: Gear G12 – Triple-Pyramid & 2-Context Integer Bit-Mixer – Three memory tiers (512-slot VIP-LFU cache, near-window hash chain with 156-entry dictionary, and 16-byte aligned 21-bit Long-Term Memory) together with the 1D neighborhood and 2D upper row feed the 14-bit integer bit-mixer (`0 Float`, `0 VRAM`) for lossless State-12 bit coding.*
+
+#### 1. The Mental Picture: A Three-Tier Archive Shelf (The Triple-Pyramid)
+
+Imagine sitting at a desk and sorting a long, varied stream of executable code, system libraries (`.dll`), configuration files, or structured documents. Whenever certain building blocks appear repeatedly—such as common instruction sequences in a Windows program or recurring text and XML tags—searching all the way to the back of the entire archive every single time would be slow. Gear G12 therefore organizes its knowledge like a three-tier search pyramid (left panel in Figure 2.40):
+
+- **At the Very Apex – VIP Instant Access (`512-Slot VIP-LFU Cache`):**
+  This top tier holds the 512 most important "regulars" (LFU stands for *Least Frequently Used*—a cache strategy that keeps frequently accessed patterns right at the front). Whenever a familiar building block recurs, Gear G12 has it immediately on hand without searching.
+- **In the Middle Tier – Short-Term Window & 156 Domain Templates (`Near-Window Hash + 156 Dict`):**
+  Directly beneath the apex, a fast near-window lookup checks whether the exact same byte sequence appeared just a few lines earlier. Alongside it sits a built-in reference table of 156 universal building blocks—including common machine instructions of modern x64 executables (such as `MOV`, `CALL`, and `PUSH` sequences in `.exe` and `.dll` files) as well as recurring structural tags from XML and web documents. This saves valuable space right from the very first byte.
+- **At the Broad Foundation – Long-Term Memory (`21-Bit LTM`, 16-Byte Aligned):**
+  At the base rests a large Long-Term Memory (`2²¹ = 2,097,152` entries) aligned to clean 16-byte boundaries. Even when a pattern repeats many kilobytes later, this foundation locates the matching context accurately.
+
+![Figure 43](images/en_abb_43.png)
+*Figure 2.41: Spatial Architecture of the Triple-Pyramid – The three memory tiers interlock as a unified 3D knowledge block so lookup queries cascade deterministically from the VIP apex through the near-window dictionary down to the 16-byte aligned 21-bit Long-Term Memory.*
+
+
+#### 2. The 2-Context Bit-Mixer: Two Perspectives on Every Single Bit
+
+Whenever no pre-built block from the pyramid matches directly, Gear G12 switches to a fine-grained bit-by-bit view (center panel in Figure 2.40). Recall Chapter 1: every byte consists of 8 individual light switches (bits). To predict whether the next switch will be `0` or `1`, Gear G12 inspects the data from **two directions simultaneously**:
+
+- **Perspective 1 – The 1D Neighborhood (Left and Right Along the Row):**
+  What appeared immediately before the current byte? An everyday example: in English, after the letters `"th"`, the next letter is very likely `"e"`, `"a"`, or `"i"`—hardly ever `"x"`. In the exact same way, Gear G12 infers the next switch from the preceding bytes and the already known bits of the current byte.
+- **Perspective 2 – The 2D Upper Row (Looking Vertically Upward):**
+  In tables, sensor logs, images, or structured binary records, related values often sit directly above one another at a fixed row distance (the *2D stride*). By looking one row straight upward, Gear G12 immediately sees which value occupied that exact column position in the previous record.
+
+Both clues—the horizontal **1D neighborhood** and the vertical **2D upper row**—flow together into the **14-Bit Integer Bit-Mixer**. There, both estimates are combined exclusively with fast, exact integers (`0 Float`, `0 VRAM`, tuned for the CPU's L3 cache) into a unified probability `P(0)` and `P(1)`. Finally, the **State-12 Bit Coder** (right panel in Figure 2.40) converts this prediction into a tightly packed, 100% lossless bitstream—and immediately updates its integer weights from the actual bit outcome.
+
+#### 3. The 16-Byte Aligned ELND v3 Directory Bundler (`eulno_pack.py`)
+
+So that Gear G12 (as well as the helix booster `B1_SHARK_VORTEX`) can unleash its full potential not only on single files, but also when archiving entire folders containing dozens or thousands of files, version `v1.4.2-beta` introduces the upgraded **ELND v3 Directory Bundler**:
+
+- **Deterministic `SHA-512` Duplicate Deduplication (`ENTRY_REF`):** Whenever the exact same file appears multiple times across different subdirectories of a project, EULNO detects it immediately via its cryptographic `SHA-512` fingerprint. The payload is stored only once; every subsequent copy is replaced by a tiny, lossless reference pointer to the original.
+- **Embedded Sub-File Slicing (`ENTRY_SLICE`) & 2nd-Order Audio Smoothing (`ENTRY_WAV_D2`):** If a smaller file is contained intact as a contiguous segment inside a larger file, EULNO stores only its offset and length (`ENTRY_SLICE`). Uncompressed `RIFF/WAVE` music and voice recordings are additionally smoothed via a bijective 2nd-order difference operator (`ENTRY_WAV_D2`), shrinking smooth acoustic waveforms into small numbers clustered around zero prior to block compression.
+- **Strict 16-Byte Payload Alignment:** Every individual file inside the directory stream is aligned to an exact 16-byte memory boundary. Tables, `FP32` AI weights, and `x64` machine-code sections therefore always begin on clean multiples of 16 bytes, allowing stride and pyramid predictors (`G12`, `B1`) to lock on without phase offset.
 
 
 ---
@@ -635,7 +665,7 @@ For daily work with EULNO Shark, four self-explanatory primary commands suffice 
 
    `python eulno_pack.py -c measurement_data.bin`
 
-   EULNO reads the source file (or an entire directory tree including empty subdirectories), computes the cryptographic SHA-512 anchor hash up front, partitions the data into manageable blocks, automatically selects the best gear (`G0` to `G11`) via the MDL router, and writes the secured `.elp8` archive. Use `-o target.elp8` to specify a custom output path if desired.
+   EULNO reads the source file (or an entire directory tree including empty subdirectories), computes the cryptographic SHA-512 anchor hash up front, partitions the data into manageable blocks, automatically selects the best gear (`G0` to `G12` as well as `B1`) via the MDL router, and writes the secured `.elp8` archive. Use `-o target.elp8` to specify a custom output path if desired.
 
 2. **Extract an archive bit-identically and verify it (`-x` / `--extract`):**
 
@@ -657,7 +687,7 @@ For daily work with EULNO Shark, four self-explanatory primary commands suffice 
 
 **Key Additional Flags for Fine Control & Security:**
 
-- **`-m balanced` / `-m fast` / `-m max`:** Selects the operating profile—`balanced` (default) uses the 12-gear MDL engine (`G0..G8 + G11 Shark + SHARK_SONAR`), `fast` prioritizes maximum speed (`G0..G7`), and `max` switches to full table depth (`Scale 16x`).
+- **`-m balanced` / `-m fast` / `-m max`:** Selects the operating profile—`balanced` (default) uses the 13-gear MDL engine (`G0..G8 + G11 Shark + G12 Pyramid Mixer + SHARK_SONAR`), `fast` prioritizes maximum speed (`G0..G7`), and `max` additionally enables `B1_SHARK_VORTEX` and full table depth (`Scale 16x`).
 - **`--key-file <keyfile>`:** Seals the archive with an additional 64-byte origin authentication tag (`HMAC-SHA512`, Bit-3 Origin Authentication Tag).
 - **`-f` (`--force`):** Explicitly permits overwriting existing target files or target directories.
 - **`--single-core` & `--use-vram`:** Restricts execution to 1 CPU core (`--single-core`) or optionally enables the GPU VRAM backend `G9_VRAM_CARAVAN` (`--use-vram`).
@@ -670,7 +700,7 @@ Depending on the origin of your data, EULNO automatically shifts into different 
 - **Example 1: Industrial Controllers (PLCs) and Sensor Measurement Logs**
   Starting situation: A machine controller (such as a Siemens SIMATIC S7) logs temperature, pressure, or position values as 64-bit floating-point numbers (LREAL per IEEE 754) in an 8-byte cadence.
 
-  What EULNO does: The router immediately detects the strict 8-byte heartbeat and shifts into Gear G6 (Wheel-8 Spiral). While leading bytes with constant magnitude are grouped onto calm spokes, Gear G1 captures smooth measurement waves. The archive shrinks substantially—and remains audit-proof thanks to its SHA-256/SHA-512 anchor.
+  What EULNO does: The router immediately detects the strict 8-byte heartbeat and shifts into Gear G6 (Wheel-8 Spiral). While leading bytes with constant magnitude are grouped onto calm spokes, Gear G1 captures smooth measurement waves. The archive shrinks substantially—and remains audit-proof thanks to its SHA-512 anchor.
 
 - **Example 2: AI Models, Tensor Weights, and 3D Simulation Data**
   Starting situation: Large neural network weight tables or spatial grid data (voxels) contain many small numerical values and spatial neighborhoods.
@@ -708,7 +738,7 @@ Classic general-purpose archivers operate predominantly according to a single fi
 
 In structured numerical spaces, 64-bit sensor logs, multidimensional matrices, or AI weights, however, a pure text dictionary search frequently hits limits because identical numbers rarely recur as long exact byte strings, instead varying smoothly or sitting at fixed cadence intervals (e.g., every 8 bytes). This is precisely where EULNO complements the classic world:
 
-- **Structural Pre-Ordering Ahead of Entropy Coding:** EULNO does not replace proven entropy coding; instead, via Gears G1 through G12, it places a geometric, combinatorial, ring-arithmetic, and neural-resonator preprocessing stage ahead of it that makes hidden order visible in the first place.
+- **Structural Pre-Ordering Ahead of Entropy Coding:** EULNO does not replace proven entropy coding; instead, via Gears G1 through G12 and B1, it places a geometric, combinatorial, neural, and ring-arithmetic preprocessing stage ahead of it that makes hidden order visible in the first place.
 - **Active Integrity Anchor Instead of a Passive Checksum:** Whereas classic formats merely append a checksum at the end of a file, the `.elp8` format couples the cryptographic fingerprint (SHA-256 / SHA-512) directly to wheel geometry and enforces an atomic quarantine check during decompression.
 - **Deliberate Specialization Instead of a One-Size-Fits-All Tool:** On plain prose, highly tuned dictionary archivers often already operate close to the optimum; EULNO delivers its distinctive strength wherever number sequences, 8-byte cadences, sparse bit-planes, 2D tables, or three-dimensional neighborhoods dominate—while also achieving `20.03%` on full 1 GB multilingual XML streams (`enwik9`) via `G11_SHARK_RESONATOR`.
 
@@ -730,7 +760,8 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 ---
 
 
-## APPENDIX B: GLOSSARY & INDEX OF TECHNICAL STANDARDS
+## APPENDIX: GLOSSARY & INDEX OF TECHNICAL STANDARDS
+
 
 - **Anchor Hash (Security Anchor):**
   A cryptographic fingerprint (SHA-256 or SHA-512) that EULNO computes over the entire original file prior to compression and stores inside the header of the `.elp8` archive. It serves a dual purpose: first, it determines the starting spoke (S₀) of the Wheel-8 spiral; second, the decompressor uses it to verify the integrity of the reconstructed file down to the final bit.
@@ -771,11 +802,17 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 - **Ed25519 / HMAC-SHA512 (Origin Authentication Seal):**
   Modern cryptographic signature and authentication algorithms. In the `.elp8` format, they can optionally be embedded as a 64-byte "Origin Authentication Tag" in the file header to safeguard not only data integrity, but also sender authenticity.
 
-- **`.elp8` / `.elp3d` (EULNO Layered Protocol 8):**
-  EULNO's open binary container format for losslessly compressed archives (`.elp8`) as well as three-dimensional datasets (`.elp3d`), specified in IETF Internet-Draft `draft-heilos-eulno-elp8-00`.
+- **`.elp8` / `.elp3d` (EULNO Layered Protocol, Modulus 8):**
+  EULNO's open binary container format for losslessly compressed archives (`.elp8`, using Wheel-8 sector alignment) as well as the reserved sister format for three-dimensional tensor and spatial-grid datasets (`.elp3d`), specified in IETF Internet-Draft `draft-heilos-eulno-elp8-00`.
+
+- **`ELND v3` (EULNO Directory Bundler):**
+  EULNO's lossless directory bundling format (`eulno_pack.py`), which aligns entire directory trees—including empty subdirectories—to 16-byte memory boundaries and pre-compacts them via `SHA-512` duplicate deduplication (`ENTRY_REF`), embedded sub-file slicing (`ENTRY_SLICE`), and 2nd-order audio smoothing (`ENTRY_WAV_D2`).
 
 - **Flags (Status Switches):**
   Individual bits inside a control field in the file header that act like tiny toggle switches enabling or disabling specific features (such as whether the counter-rotating spiral wheel or a digital origin signature is active).
+
+- **`FWHT` (Fast Walsh-Hadamard Transform):**
+  A fast, purely integer orthogonal transform (requiring no floating-point numbers or trigonometry) operating across 64 dimensions in Gear G11 (`G11_SHARK_RESONATOR`) to decorrelate complex bit dependencies ahead of probability refinement.
 
 - **GB (Gigabyte):**
   Storage unit for large amounts of data: in the decimal system, 1 gigabyte equals 1,000 megabytes (1 billion bytes).
@@ -803,6 +840,12 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 - **Latent Space & Tensor:**
   Terms from artificial intelligence: a tensor is a multidimensional numerical grid (the generalization of a table into three or more dimensions). Latent space refers to the internal mathematical space of an AI model in which related features lie spatially close together.
 
+- **`LFU` (Least Frequently Used / VIP Cache):**
+  A cache management strategy in which rarely accessed entries are evicted in favor of heavily recurring "regular" patterns. At the apex of the Triple-Pyramid in Gear G12, a 512-slot VIP-LFU cache keeps the highest-priority patterns immediately ready.
+
+- **`LTM` (Long-Term Memory):**
+  A high-capacity associative lookup table capable of recalling patterns appearing much earlier in the data stream. In Gear G12, a 16-byte aligned 21-bit LTM (2,097,152 entries) forms the broad foundation of the Triple-Pyramid.
+
 - **LREAL (64-Bit Floating-Point Number in Industrial Automation):**
   Data type in Programmable Logic Controllers (PLCs, such as Siemens SIMATIC S7) that stores high-precision sensor and measurement values according to IEEE 754 across 8 consecutive bytes (64 bits) in memory.
 
@@ -826,6 +869,9 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 
 - **Pascal's Triangle:**
   A classic number triangle from combinatorics (named after Blaise Pascal) in which every entry is the sum of the two numbers diagonally above it. In Gear G4, EULNO uses it as a compact 17-kilobyte lookup table to map 64-bit rows losslessly into compact rank indices.
+
+- **`rANS` (Range Asymmetric Numeral Systems):**
+  A modern, patent-free entropy coding method that encodes entire symbol probabilities (256-ary or binary) into a single integer state value, approaching the theoretical Shannon limit. EULNO uses deterministic C99 `rANS` across Gears G7 through G11 as well as Booster B1.
 
 - **Raw Bypass (Direct Pass, Gear G0):**
   Unmodified 1:1 pass-through of a data block without compression attempts. Activated whenever data consists of pure random noise or is already optimally compressed, preventing artificial file expansion.

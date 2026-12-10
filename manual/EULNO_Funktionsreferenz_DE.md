@@ -646,15 +646,48 @@ Um diese hochdimensionalen Tensor- und Latent-Räume sauber zu durchqueren, füh
 
 ### 2.8 Ausbaustufe v1.4.2-beta: Gang G12 (`eulno_shark_pyramid_mixer.dll`) & der 16B-Aligned ELND-v3-Verzeichnis-Bundler
 
-Mit **Version `v1.4.2-beta`** wird das Getriebe um einen dreizehnten Gang (**Gang G12 – `G12_EZF2_RESONATOR`**, implementiert in der nativen C99-Bibliothek `dll/eulno_shark_pyramid_mixer.c` / `.dll`) sowie um den **16-Byte-ausgerichteten ELND-v3-Verzeichnis-Bundler** erweitert:
+Mit **Version `v1.4.2-beta`** wird das Getriebe um einen dreizehnten Gang (**Gang G12 – `G12_EZF2_RESONATOR`**, implementiert in der nativen C99-Bibliothek `dll/eulno_shark_pyramid_mixer.c` / `.dll`) sowie um den **16-Byte-ausgerichteten ELND-v3-Verzeichnis-Bundler** erweitert. Während die früheren Gänge entweder nach geometrischen Mustern suchen (wie Gang G3 und G6) oder einzelne Wörter und Zahlenfolgen auswerten (wie Gang G11), verbindet Gang G12 ein mehrstufiges Gedächtnis mit einer feinen Bit-für-Bit-Vorhersage – und kommt dabei wie alle EULNO-Gänge vollständig ohne Grafikkarte (`0 VRAM`) und ohne Kommazahlen (`0 Float`) aus.
 
-- **Dreistufige Suchpyramide & 2-Kontext-Integer-Bit-Mixer (`eulno_shark_pyramid_mixer.dll`):**
-  1. **Triple-Pyramid-Gedächtnis:** Verbindet einen 512-Slot-VIP-LFU-Shadow-Cache für häufige Muster, eine schnelle Nahbereichs-Hashkette und ein **16-Byte-ausgerichtetes 21-Bit-Langzeitgedächtnis (LTM)** sowie ein universelles 156-Einträge-Wörterbuch für x64-/PE-/DLL-Maschinencode und XML-/Markup-Strukturen.
-  2. **14-Bit L3-optimierter 2-Kontext-Integer-Bit-Mixer:** Kombiniert die unmittelbare räumliche Byte-Nachbarschaft mit der 2D-Stride-Oberzeile in reiner Ganzzahl-Arithmetik (`0 Float`, `0 VRAM`) und speist einen deterministischen State-12-Bit-Kodierer.
-- **16-Byte-ausgerichteter ELND-v3-Verzeichnis-Bundler (`eulno_pack.py`):**
-  - **Deterministische `SHA-512`-Duplikaterkennung (`ENTRY_REF`):** Identische Dateien innerhalb eines Verzeichnisbaums werden nur einmal gespeichert und bei allen weiteren Vorkommen durch einen verlustfreien Verweis ersetzt.
-  - **Sub-Datei-Erkennung (`ENTRY_SLICE`) & 2.-Ordnung-PCM-Prädiktion (`ENTRY_WAV_D2`):** Erkennt eingebettete Teil-Dateien sowie unkomprimierte `RIFF/WAVE`-Audiodaten und glättet PCM-Samples über eine bijektive 2.-Ordnung-Differenz.
-  - **Striktes 16-Byte-Payload-Alignment:** Jede Einzeldatei im Verzeichnisstrom wird auf eine saubere 16-Byte-Grenze ausgerichtet, sodass die nachgelagerten Stride- und SIMD-Prädiktoren (`G12`, `B1`) direkt auf natürlichen Speicher- und Blockgrenzen einrasten.
+
+![Abbildung 42](images/abb_42.png)
+
+*Abbildung 2.40: Gang G12 – Triple-Pyramide & 2-Kontext-Integer-Bit-Mixer – Drei Gedächtnis-Ebenen (512-Slot-VIP-LFU-Cache, Nahbereichs-Hashkette samt 156-Einträge-Wörterbuch und 16-Byte-ausgerichtetes 21-Bit-Langzeitgedächtnis) speisen zusammen mit der 1D-Nachbarschaft und der 2D-Oberzeile den 14-Bit-Integer-Bit-Mixer (`0 Float`, `0 VRAM`) für die verlustfreie State-12-Bit-Kodierung.*
+
+
+#### 1. Das Bild im Kopf: Ein dreistufiges Archiv-Regal (Die Triple-Pyramide)
+
+Stell dir vor, du sitzt an einem Schreibtisch und musst einen langen, bunten Strom aus Programmcodes, Systembibliotheken (`.dll`), Konfigurationsdateien oder Dokumenten sortieren. Wenn dir dabei bestimmte Bausteine immer wieder begegnen – etwa typische Befehlsfolgen eines Windows-Programms oder wiederkehrende Text- und XML-Markierungen –, wäre es mühsam, jedes Mal das gesamte Archiv bis ganz nach hinten zu durchsuchen. Deshalb organisiert Gang G12 sein Wissen wie eine dreistufige Suchpyramide (links im Bild):
+
+- **Ganz oben an der Spitze – Der VIP-Schnellzugriff (`512-Slot VIP-LFU-Cache`):**
+  Hier liegen die 512 allerwichtigsten „Stammgäste“ (LFU steht für *Least Frequently Used* – also ein Speicher, der besonders häufig abgerufene Muster ganz vorne bereithält). Taucht ein bekannter Baustein immer wieder auf, hat ihn Gang G12 sofort griffbereit, ohne erst lange suchen zu müssen.
+- **In der mittleren Ebene – Das Kurzzeitgedächtnis & die 156 Fach-Schablonen (`Nahbereichs-Hash + 156 Dict`):**
+  Direkt darunter prüft eine schnelle Nahbereichs-Suche, ob genau diese Byte-Folge erst vor wenigen Zeilen schon einmal vorgekommen ist. Zusätzlich liegt hier ein festes Nachschlagewerk mit 156 universellen Bausteinen bereit – darunter häufige Maschinenbefehle moderner x64-Programme (wie `MOV`-, `CALL`- oder `PUSH`-Befehle in `.exe`- und `.dll`-Dateien) sowie typische Struktur-Klammern aus XML- und Web-Dateien. So spart Gang G12 schon ab dem allerersten Byte wertvollen Platz.
+- **Am breiten Fundament – Das Langzeitgedächtnis (`21-Bit LTM`, 16-Byte-ausgerichtet):**
+  Ganz unten ruht ein großes, auf saubere 16-Byte-Grenzen ausgerichtetes Langzeitgedächtnis (*Long-Term Memory* mit 2²¹ = 2.097.152 Einträgen). Selbst wenn sich ein Muster erst nach vielen Kilobyte wiederholt, findet dieses Fundament die passende Stelle exakt wieder.
+
+![Abbildung 43](images/abb_43.png)
+*Abbildung 2.41: Räumlicher Aufbau der Triple-Pyramide – Die drei Gedächtnis-Ebenen greifen als geschlossener 3D-Wissensblock ineinander, sodass Suchanfragen von der VIP-Spitze über das Kurzzeit-Wörterbuch bis hinab zum 16-Byte-ausgerichteten 21-Bit-Langzeitgedächtnis deterministisch durchgereicht werden.*
+
+
+#### 2. Der 2-Kontext-Bit-Mixer: Zwei Blickwinkel für jedes einzelne Bit
+
+Wenn einmal kein fertiger Baustein aus der Pyramide direkt passt, schaltet Gang G12 auf einen feinen Bit-für-Bit-Blick um (Mitte im Bild). Erinnern wir uns an Kapitel 1: Jedes Byte besteht aus 8 einzelnen Lichtschaltern (Bits). Um vorherzusagen, ob der nächste Lichtschalter eine `0` oder eine `1` sein wird, schaut Gang G12 aus **zwei Richtungen gleichzeitig** auf die Datei:
+
+- **Blickrichtung 1 – Die 1D-Nachbarschaft (links und rechts in der Zeile):**
+  Was stand unmittelbar vor dem aktuellen Byte? Ein Beispiel aus dem Alltag: Nach den Buchstaben `„Sch“` folgt im Deutschen mit hoher Wahrscheinlichkeit ein `„r“`, `„w“` oder ein Vokal – kaum jemals ein `„x“`. Genau so schließt Gang G12 aus den letzten Bytes und den bereits bekannten Bits des aktuellen Bytes auf den nächsten Schalter.
+- **Blickrichtung 2 – Die 2D-Oberzeile (der Blick senkrecht nach oben):**
+  In Tabellen, Messprotokollen, Bildern oder Programmstrukturen stehen zusammengehörige Werte oft genau untereinander – in einem festen Zeilenabstand (dem sogenannten *2D-Stride*). Schaut Gang G12 eine Zeile senkrecht nach oben, sieht er sofort, welcher Wert an genau derselben Spaltenposition im vorherigen Datensatz stand.
+
+Beide Hinweise – die waagerechte **1D-Nachbarschaft** und die senkrechte **2D-Oberzeile** – fließen gemeinsam in den **14-Bit-Integer-Bit-Mixer** ein. Dort werden beide Einschätzungen ausschließlich mit schnellen, exakten Ganzzahlen (`0 Float`, `0 VRAM`, optimiert für den L3-Prozessor-Cache) zu einer gemeinsamen Wahrscheinlichkeit `P(0)` bzw. `P(1)` verrechnet. Anschließend wandelt der **State-12-Bit-Kodierer** (rechts im Bild) diese Vorhersage in einen hochverdichteten, zu 100 % verlustfreien Bitstrom um – und lernt nach jedem einzelnen Bit sofort aus dem tatsächlichen Ergebnis dazu.
+
+
+#### 3. Der 16-Byte-ausgerichtete ELND-v3-Verzeichnis-Bundler (`eulno_pack.py`)
+
+Damit Gang G12 (sowie der Helix-Booster `B1_SHARK_VORTEX`) auch dann ihre volle Stärke ausspielen können, wenn du keinen einzelnen Datenblock, sondern einen kompletten Ordner mit Dutzenden oder Tausenden Dateien packst, bringt Version `v1.4.2-beta` den überarbeiteten **ELND-v3-Verzeichnis-Bundler** mit:
+
+- **Deterministische `SHA-512`-Duplikaterkennung (`ENTRY_REF`):** Liegt dieselbe Datei mehrfach in verschiedenen Unterordnern eines Projekts, erkennt EULNO dies anhand ihres kryptografischen `SHA-512`-Fingerabdrucks sofort. Die Nutzdaten werden nur ein einziges Mal gespeichert; alle weiteren Kopien erhalten lediglich einen winzigen, verlustfreien Verweis auf das Original.
+- **Sub-Datei-Erkennung (`ENTRY_SLICE`) & 2.-Ordnung-Audio-Glättung (`ENTRY_WAV_D2`):** Ist eine kleinere Datei vollständig als zusammenhängender Ausschnitt in einer größeren Datei enthalten, speichert EULNO nur Startposition und Länge (`ENTRY_SLICE`). Unkomprimierte `RIFF/WAVE`-Musik- und Sprachdateien werden zusätzlich über eine bijektive Differenz 2. Ordnung geglättet (`ENTRY_WAV_D2`), sodass sanfte Schallwellen bereits vor der Blockkompression zu kleinen Zahlen um die Null herum schrumpfen.
+- **Striktes 16-Byte-Payload-Alignment:** Jede Einzeldatei im Verzeichnisstrom wird auf eine exakte 16-Byte-Speichergrenze ausgerichtet. Dadurch beginnen Tabellen, `FP32`-KI-Gewichte und `x64`-Maschinencode-Abschnitte immer sauber auf einem Vielfachen von 16 Bytes, sodass die Stride- und Pyramiden-Prädiktoren (`G12`, `B1`) ohne Versatz einrasten können.
 
 
 ---
@@ -678,7 +711,7 @@ Für die tägliche Arbeit mit EULNO Shark genügen vier selbsterklärende Hauptb
 
 `python eulno_pack.py -c messdaten.bin`
 
-Dabei liest EULNO die Quelldatei (oder einen kompletten Verzeichnisbaum inklusive leerer Unterordner) ein, berechnet vorab den kryptografischen SHA-512-Anchor-Hash, zerlegt die Daten in handliche Blöcke, wählt per MDL-Router automatisch den besten Gang (`G0` bis `G11`) und schreibt das fertig gesicherte `.elp8`-Archiv. Mit `-o ziel.elp8` lässt sich auf Wunsch ein eigener Ausgabepfad festlegen.
+Dabei liest EULNO die Quelldatei (oder einen kompletten Verzeichnisbaum inklusive leerer Unterordner) ein, berechnet vorab den kryptografischen SHA-512-Anchor-Hash, zerlegt die Daten in handliche Blöcke, wählt per MDL-Router automatisch den besten Gang (`G0` bis `G12` sowie `B1`) und schreibt das fertig gesicherte `.elp8`-Archiv.
 
 2. Ein Archiv wieder bitgenau entpacken und verifizieren (`-x` / `--extract`):
 
@@ -700,7 +733,7 @@ Prüft in wenigen Sekunden die C99-Kerne (`G8` + `G11`), die SHA-512-Container-I
 
 Wichtige Zusatzschalter für Feinsteuerung & Sicherheit:
 
-- **`-m balanced` / `-m fast` / `-m max`:** Wählt das Arbeitsprofil – `balanced` (Standard) nutzt die 12-Gang-MDL-Engine (`G0..G8 + G11 Shark + SHARK_SONAR`), `fast` setzt auf maximale Geschwindigkeit (`G0..G7`), und `max` schaltet auf volle Tabellentiefe (`Scale 16x`).
+- **`-m balanced` / `-m fast` / `-m max`:** Wählt das Arbeitsprofil – `balanced` (Standard) nutzt die 13-Gang-MDL-Engine (`G0..G8 + G11 Shark + G12 Pyramid Mixer + SHARK_SONAR`), `fast` setzt auf maximale Geschwindigkeit (`G0..G7`), und `max` schaltet zusätzlich `B1_SHARK_VORTEX` und volle Tabellentiefe (`Scale 16x`) frei.
 - **`--key-file <schlüsseldatei>`:** Versieht das Archiv mit einem zusätzlichen 64-Byte-Echtheits-Siegel (`HMAC-SHA512`, Bit-3 Origin Authentication Tag).
 - **`-f` (`--force`):** Erlaubt ausdrücklich das Überschreiben bereits vorhandener Zieldateien oder Zielordner.
 - **`--single-core` & `--use-vram`:** Begrenzt die Verarbeitung auf 1 CPU-Kern (`--single-core`) bzw. schaltet optional das GPU-VRAM-Backend `G9_VRAM_CARAVAN` (`--use-vram`) frei.
@@ -714,22 +747,23 @@ Je nach Herkunft deiner Daten schaltet EULNO automatisch in unterschiedliche Gä
 - **Praxisbeispiel 1:** Industrie-Steuerungen (SPS) und Sensor-Messreihen
 Ausgangslage: Eine Maschinensteuerung (etwa eine Siemens SIMATIC S7) protokolliert Temperatur-, Druck- oder Positionswerte als 64-Bit-Gleitkommazahlen (LREAL nach IEEE 754) im 8-Byte-Takt.
 
-Was EULNO tut: Der Router erkennt sofort den strengen 8-Byte-Herzschlag und schaltet in Gang G6 (Wheel-8-Spiralrad). Während vordere Bytes mit unveränderter Größenordnung auf ruhigen Speichen gebündelt werden, fängt Gang G1 sanfte Messwellen ab. Das Archiv schrumpft deutlich – und bleibt dank SHA-256-Anker revisionssicher.
+So arbeitet EULNO: Der Router erkennt sofort den strengen 8-Byte-Herzschlag und schaltet in Gang G6 (Wheel-8-Spiralrad). Während vordere Bytes mit unveränderter Größenordnung auf ruhigen Speichen gebündelt werden, fängt Gang G1 sanfte Messwellen ab. Das Archiv schrumpft deutlich – und bleibt dank SHA-512-Anker revisionssicher.
 
 - **Praxisbeispiel 2:** KI-Modelle, Tensor-Gewichte und 3D-Simulationsdaten
 Ausgangslage: Große Gewichtstabellen neuronaler Netze oder räumliche Gitterdaten (Voxel) weisen viele kleine Zahlenwerte und räumliche Nachbarschaften auf.
 
-Was EULNO tut: Je nach Struktur greifen Gang G3 (3D-Tetraeder-Sortierer) und Gang G4 (Bit-Ebenen-Röntgenblick mit Pascalschem Dreieck). Ruhige obere Bit-Folien werden über Kombinatorik-Platznummern verdichtet, ohne dass auch nur eine Nachkommastelle verloren geht.
+So arbeitet EULNO: Je nach Struktur greifen Gang G3 (3D-Tetraeder-Sortierer) und Gang G4 (Bit-Ebenen-Röntgenblick mit Pascalschem Dreieck). Ruhige obere Bit-Folien werden über Kombinatorik-Platznummern verdichtet, ohne dass auch nur eine Nachkommastelle verloren geht.
 
 - **Praxisbeispiel 3:** Datenbank-Exporte, Tabellen und Quellcode
 Ausgangslage: Strukturierte Textdateien, Logbücher oder Tabellen wiederholen dieselben Schlüsselwörter und Zahlenmuster in kurzen Abständen.
 
-Was EULNO tut: Hier spielt Gang G5 (Move-To-Front + 3D-Tetraeder) sein Kurzzeitgedächtnis aus und verwandelt häufig genutzte Zeichenfolgen in lange Nullen-Ketten, während Gang G2 kompakte Halb-Byte-Muster bündelt.
+So arbeitet EULNO: Hier spielt Gang G5 (Move-To-Front + 3D-Tetraeder) sein Kurzzeitgedächtnis aus und verwandelt häufig genutzte Zeichenfolgen in lange Nullen-Ketten, während Gang G2 kompakte Halb-Byte-Muster bündelt.
 
 - **Praxisbeispiel 4:** Bereits komprimierte Medien (ZIP, MP4, JPG) oder verschlüsselte Tresore
 Ausgangslage: Du packst einen Ordner, in dem neben Messdaten auch bereits hochkomprimierte Videos oder verschlüsselte Dateien liegen.
 
-Was EULNO tut: Beim 16-KiB-Rauschtest erkennt der Router sofort, dass sich die verschlüsselten Blöcke nicht weiter verdichten lassen. Er schaltet für genau diese Blöcke blitzschnell in Gang G0 (Raw Bypass), speichert sie 1:1 ohne Zeitverlust durch und versieht sie dennoch mit dem vollen kryptografischen Anchor-Hash des .elp8-Containers.
+
+So arbeitet EULNO: Beim 16-KiB-Rauschtest erkennt der Router sofort, dass sich die verschlüsselten Blöcke nicht weiter verdichten lassen. Er schaltet für genau diese Blöcke blitzschnell in Gang G0 (Raw Bypass), speichert sie 1:1 ohne Zeitverlust durch und versieht sie dennoch mit dem vollen kryptografischen Anchor-Hash des .elp8-Containers.
 
 
 ### 3.3 Eingebaute Sicherheits-Schutzschilde im täglichen Betrieb
@@ -754,7 +788,7 @@ Klassische Allzweck-Packer arbeiten überwiegend nach einem einzigen festen Prin
 
 Bei strukturierten Zahlenräumen, 64-Bit-Sensorprotokollen, mehrdimensionalen Matrizen oder KI-Gewichten stößt eine reine Text-Wörterbuchsuche jedoch oft an Grenzen, weil identische Zahlen selten exakt als lange Byte-Kette wiederkehren, sondern sich sanft verändern oder in festen Taktabständen (z. B. alle 8 Bytes) liegen. Genau hier ergänzt EULNO die klassische Welt:
 
-- **Struktur-Vorordnung vor der Entropie-Codierung:** EULNO ersetzt die bewährte Entropie-Codierung nicht, sondern schaltet ihr mit den Gängen G1 bis G6 eine geometrische, kombinatorische und ring-arithmetische Vorstufe vor, die verborgene Ordnungen überhaupt erst sichtbar macht.
+- **Struktur-Vorordnung vor der Entropie-Codierung:** EULNO ersetzt die bewährte Entropie-Codierung nicht, sondern schaltet ihr mit den Gängen G1 bis G12 und B1 eine geometrische, kombinatorische, neuronale und ring-arithmetische Vorstufe vor, die verborgene Ordnungen überhaupt erst sichtbar macht.
 - **Aktiver Integritäts-Anker statt passiver Prüfsumme:** Während klassische Formate eine Prüfsumme lediglich ans Dateiende anhängen, koppelt das .elp8-Format den kryptografischen Fingerabdruck (SHA-256 / SHA-512) direkt an die Rad-Geometrie und erzwingt beim Entpacken eine atomare Quarantäne-Prüfung.
 - **Bewusste Spezialisierung statt Einheitslösung:** Auf reinen Fließtexten arbeiten hochoptimierte Wörterbuch-Packer oft bereits nahe am Optimum; seine besondere Stärke spielt EULNO überall dort aus, wo Zahlenfolgen, 8-Byte-Takte, dünn besetzte Bit-Ebenen oder dreidimensionale Nachbarschaften dominieren.
 
@@ -774,7 +808,8 @@ Anstatt gegen diese Naturgesetze anzukämpfen und Zufallsdaten durch nutzlose Re
 
 ---
 
-## ANHANG B: GLOSSAR & VERZEICHNIS DER TECHNISCHEN NORMEN
+## ANHANG: GLOSSAR & VERZEICHNIS DER TECHNISCHEN NORMEN
+
 
 - **Anchor-Hash (Sicherheits-Anker):**
 Ein kryptografischer Fingerabdruck (SHA-256 oder SHA-512), den EULNO noch vor dem Packen über die gesamte Originaldatei berechnet und im Kopf des .elp8-Archivs ablegt. Er dient doppelt: Zum einen legt er die Startspeiche (S₀) des Wheel-8-Spiralrads fest, zum anderen prüft der Entpacker damit bis auf das letzte Bit die Unversehrtheit der wiederhergestellten Datei.
@@ -812,11 +847,17 @@ Ein manipuliertes, winziges Archiv, das beim Entpacken absichtlich gigantische D
 - **Ed25519 / HMAC-SHA512 (Echtheits-Siegel):**
 Moderne kryptografische Signatur- und Prüfverfahren. Im .elp8-Format können sie optional als 64 Byte langes „Origin Authentication Tag“ im Datei-Kopf eingebettet werden, um nicht nur die Unversehrtheit der Daten, sondern auch die Identität des Absenders abzusichern.
 
-- **.elp8 / .elp3d (EULNO Layered Protocol 8):**
-Das offene binäre Containerformat von EULNO für verlustfrei komprimierte Archive (.elp8) sowie dreidimensionale Datensätze (.elp3d), spezifiziert im IETF Internet-Draft draft-heilos-eulno-elp8-00.
+- **.elp8 / .elp3d (EULNO Layered Protocol, Modulus 8):**
+Das offene binäre Containerformat von EULNO für verlustfrei komprimierte Archive (.elp8, mit Wheel-8-Sektor-Ausrichtung) sowie das reservierte Schwesterformat für dreidimensionale Tensor- und Raumgitter-Datensätze (.elp3d), spezifiziert im IETF Internet-Draft draft-heilos-eulno-elp8-00.
+
+- **ELND v3 (EULNO Directory Bundler):**
+Das verlustfreie Verzeichnis-Bündelungsformat von EULNO (`eulno_pack.py`), das ganze Ordnerbäume inklusive leerer Unterverzeichnisse auf 16-Byte-Speichergrenzen ausrichtet und durch `SHA-512`-Duplikaterkennung (`ENTRY_REF`), Sub-Datei-Erkennung (`ENTRY_SLICE`) sowie 2.-Ordnung-Audio-Glättung (`ENTRY_WAV_D2`) vorverdichtet.
 
 - **Flags (Status-Schalter):**
 Einzelne Bits innerhalb eines Steuer-Bytes im Datei-Kopf, die wie kleine Kippschalter bestimmte Funktionen ein- oder ausschalten (z. B. ob das gegenläufige Spiralrad oder eine digitale Echtheits-Signatur aktiv ist).
+
+- **FWHT (Fast Walsh-Hadamard Transform):**
+Eine schnelle, rein ganzzahlige orthogonale Transformation (ohne Kommazahlen oder Trigonometrie), die in Gang G11 (`G11_SHARK_RESONATOR`) auf 64 Dimensionen arbeitet, um komplexe Bit-Abhängigkeiten vor der Wahrscheinlichkeits-Verfeinerung zu entkoppeln.
 
 - **GB (Gigabyte):**
 Speichereinheit für große Datenmengen: 1 Gigabyte entspricht im dezimalen Maßsystem 1.000 Megabyte (1 Milliarde Bytes).
@@ -845,6 +886,12 @@ Ein mathematisches Nummerierungsverfahren aus der Kombinatorik. Mithilfe des Pas
 - **Latent Space (Latentraum) & Tensor:**
 Begriffe aus der künstlichen Intelligenz: Ein Tensor ist ein mehrdimensionales Zahlengitter (die Erweiterung einer Tabelle in drei oder mehr Dimensionen). Als Latent Space bezeichnet man den inneren mathematischen Raum eines KI-Modells, in dem verwandte Merkmale räumlich nah beieinander liegen.
 
+- **LFU (Least Frequently Used / VIP-Cache):**
+Eine Speicherstrategie, bei der selten abgerufene Einträge zugunsten besonders häufig genutzter „Stammgäste“ verdrängt werden. An der Spitze der Triple-Pyramide in Gang G12 hält ein 512-Slot-VIP-LFU-Cache die wichtigsten Muster sofort griffbereit.
+
+- **LTM (Long-Term Memory / Langzeitgedächtnis):**
+Ein großvolumiger Assoziativspeicher, der auch weit zurückliegende Muster im Datenstrom wiederfindet. In Gang G12 bildet ein auf 16-Byte-Grenzen ausgerichtetes 21-Bit-LTM (2.097.152 Einträge) das breite Fundament der Triple-Pyramide.
+
 - **LREAL (64-Bit-Gleitkommazahl in der Industrie-Automatisierung):**
 Datentyp in Speicherprogrammierbaren Steuerungen (SPS, z. B. Siemens SIMATIC S7), der hochgenaue Sensor- und Messwerte nach der Norm IEEE 754 in exakt 8 Bytes (64 Bits) hintereinander im Speicher ablegt.
 
@@ -868,6 +915,9 @@ Eine Gruppe aus 4 Bits – also genau ein halbes Byte. Ein Nibble kann 16 versch
 
 - **Pascalsches Dreieck:**
 Ein klassisches Zahlendreieck aus der Kombinatorik (benannt nach Blaise Pascal), bei dem jede Zahl die Summe der beiden Zahlen direkt schräg darüber ist. EULNO nutzt es in Gang G4 als 17 Kilobyte kleine Nachschlagetabelle, um 64-Bit-Zeilen verlustfrei in kompakte Platznummern umzurechnen.
+
+- **rANS (Range Asymmetric Numeral Systems):**
+Ein modernes, patentfreies Entropie-Kodierverfahren, das ganze Symbol-Wahrscheinlichkeiten (256-stufig oder binär) in einem einzigen ganzzahligen Zustandswert verdichtet und nahezu das theoretische Shannon-Limit erreicht. EULNO nutzt deterministisches C99-rANS in den Gängen G7 bis G11 sowie im Booster B1.
 
 - **Raw-Bypass (Direktdurchlauf, Gang G0):**
 Das unveränderte 1:1-Durchreichen eines Datenblocks ohne Kompressionsversuch. Wird aktiviert, wenn Daten aus reinem Zufallsrauschen bestehen oder bereits optimal gepackt sind, um eine künstliche Vergrößerung der Datei zu verhindern.
