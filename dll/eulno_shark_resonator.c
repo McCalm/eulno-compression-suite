@@ -70,7 +70,6 @@
 #define LEX_POOL_SAFE       (LEX_POOL_CAP - 8u)
 #define DOM_TOKEN_MASK      0x9E3779B9u
 
-static uint8_t  *VALID_NORM     = NULL;
 static uint8_t  *FSM_NEXT       = NULL;
 static uint16_t *FSM_INIT_PROB  = NULL;
 static uint16_t *LAPLACE_LUT    = NULL;
@@ -179,8 +178,9 @@ static void fsm_step_triple(int n0, int n1, int last, int bit, int *on0, int *on
     }
     *on0 = n0; *on1 = n1; *olast = last;
 }
+
+
 static void build_tables_impl(void) {
-    VALID_NORM    = (uint8_t *)calloc(512u, 1u);
     FSM_NEXT      = (uint8_t *)calloc(512u, 1u);
     FSM_INIT_PROB = (uint16_t *)malloc(256u * sizeof(uint16_t));
     LAPLACE_LUT   = (uint16_t *)malloc(65536u * sizeof(uint16_t));
@@ -195,7 +195,7 @@ static void build_tables_impl(void) {
     int32_t *q_n0  = (int32_t *)malloc(256u * sizeof(int32_t));
     int32_t *q_n1  = (int32_t *)malloc(256u * sizeof(int32_t));
     int32_t *q_lst = (int32_t *)malloc(256u * sizeof(int32_t));
-    if (!VALID_NORM || !FSM_NEXT || !FSM_INIT_PROB || !LAPLACE_LUT || !STRETCH_LUT || !SQUASH_LUT ||
+    if (!FSM_NEXT || !FSM_INIT_PROB || !LAPLACE_LUT || !STRETCH_LUT || !SQUASH_LUT ||
         !CHAR_TYPE_LUT || !RES_U_PROJ || !RES_W_READ || !CTRL_ID_TO_B || !CTRL_B_TO_ID ||
         !t_map || !q_n0 || !q_n1 || !q_lst) {
         free(t_map); free(q_n0); free(q_n1); free(q_lst); return;
@@ -1131,7 +1131,7 @@ static int64_t lex_decode_stream(const WordLexicon *lx, const uint8_t *src, int6
 }
 
 static int build_tetra_header(const uint8_t *src, int64_t n, uint8_t *out_hdr,
-                              uint8_t *b2r, uint16_t *pair_id) {
+                              uint8_t *b2r, uint16_t *pair_id, uint8_t *valid_norm) {
     uint64_t *cnt    = (uint64_t *)calloc(256u, sizeof(uint64_t));
     uint64_t *pcnt   = (uint64_t *)calloc(65536u, sizeof(uint64_t));
     uint8_t  *used   = (uint8_t *)calloc(256u, 1u);
@@ -1174,13 +1174,13 @@ static int build_tetra_header(const uint8_t *src, int64_t n, uint8_t *out_hdr,
     *(out_hdr + 3) = 0u;
     memcpy(out_hdr + 4, r2b, (size_t)n_act);
     memcpy(out_hdr + 4 + n_act, p_buf, (size_t)n_pairs * 3u);
-    memset(VALID_NORM, 0, 512u);
+    memset(valid_norm, 0, 512u);
     for (int b = 0; b < 256; b++) {
         if (*(used + b)) {
             uint32_t pr = 1u;
             for (int bp = 7; bp >= 0; bp--) {
                 uint8_t bit = (uint8_t)((b >> bp) & 1);
-                *(VALID_NORM + pr) |= (uint8_t)(1u << bit);
+                *(valid_norm + pr) |= (uint8_t)(1u << bit);
                 pr = (pr << 1) | bit;
             }
         }
@@ -1201,6 +1201,7 @@ typedef struct {
     int32_t  text_qual;
     uint8_t  sent_words, at_line_start;
     uint16_t fmt_mask;
+    uint8_t  valid_norm[512];
     void    *sonar_ctx;
 } SharkResonatorArena;
 
@@ -1611,7 +1612,7 @@ static inline int predict_and_update_byte(
         if (p_fin < 1u) p_fin = 1u;
         if (p_fin > 4095u) p_fin = 4095u;
         if (!cur_is_low && !cur_is_esc) {
-            uint8_t mask = *(VALID_NORM + partial);
+            uint8_t mask = *(a->valid_norm + partial);
             if (mask == 1u) p_fin = 1u;
             else if (mask == 2u) p_fin = 4095u;
         }
@@ -1848,17 +1849,16 @@ EULNO_EXPORT int64_t eulno_shark_encode(
     uint8_t *b2r = (uint8_t *)malloc(256u), *hdr_buf = (uint8_t *)malloc(2048u);
     uint16_t *pair_id = (uint16_t *)malloc(65536u * sizeof(uint16_t));
     if (!b2r || !pair_id || !hdr_buf) { lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); free(hdr_buf); return -2; }
-    int hdr_len = build_tetra_header(wrt_buf, wn, hdr_buf, b2r, pair_id);
-    if (hdr_len < 0 || dst_cap < 8 + lex_hdr_len + (int64_t)hdr_len + 64) {
-        lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); free(hdr_buf); return -2;
-    }
-    *(hdr_buf + 3) = imp_sp;
-
-
     SharkResonatorArena arena;
     if (arena_alloc(&arena, table_scale) != 0) {
         lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); free(hdr_buf); return -3;
     }
+    int hdr_len = build_tetra_header(wrt_buf, wn, hdr_buf, b2r, pair_id, arena.valid_norm);
+    if (hdr_len < 0 || dst_cap < 8 + lex_hdr_len + (int64_t)hdr_len + 64) {
+        arena_free(&arena); lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); free(hdr_buf); return -2;
+    }
+    *(hdr_buf + 3) = (uint8_t)(imp_sp | (arena.sonar_ctx ? 2u : 0u));
+
     int64_t max_seg = (wn < SEG_BYTES) ? wn : SEG_BYTES;
     int64_t rev_cap = max_seg * 2 + 1024;
     uint16_t *probs = (uint16_t *)malloc((size_t)max_seg * 8u * sizeof(uint16_t));
@@ -1956,6 +1956,7 @@ EULNO_EXPORT int32_t eulno_shark_decode(
     if (rsrc_len < 4) { lex_free(&lx); return -2; }
     int n_act = (int)*(rsrc + 0) + 1, n_pairs = (int)*(rsrc + 1) | ((int)*(rsrc + 2) << 8);
     uint8_t imp_sp = *(rsrc + 3) & 1u;
+    uint8_t need_sonar = (*(rsrc + 3) >> 1) & 1u;
     int64_t hdr_len = 4 + (int64_t)n_act + (int64_t)n_pairs * 3;
     if (n_pairs > 512 || rsrc_len < hdr_len + 8) { lex_free(&lx); return -2; }
 
@@ -1963,17 +1964,6 @@ EULNO_EXPORT int32_t eulno_shark_decode(
     uint8_t *b2r = (uint8_t *)calloc(256u, 1u);
     uint16_t *pair_id = (uint16_t *)calloc(65536u, sizeof(uint16_t));
     if (!wrt_buf || !b2r || !pair_id) { lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); return -3; }
-    memset(VALID_NORM, 0, 512u);
-    for (int r = 0; r < n_act; r++) {
-        uint8_t b = *(rsrc + 4 + r);
-        *(b2r + b) = (uint8_t)r;
-        uint32_t pr = 1u;
-        for (int bp = 7; bp >= 0; bp--) {
-            uint8_t bit = (uint8_t)((b >> bp) & 1);
-            *(VALID_NORM + pr) |= (uint8_t)(1u << bit);
-            pr = (pr << 1) | bit;
-        }
-    }
     for (int k = 0; k < n_pairs; k++) {
         int64_t off = 4 + n_act + k * 3;
         *(pair_id + (((uint32_t)*(rsrc + off) << 8) | *(rsrc + off + 1))) = *(rsrc + off + 2);
@@ -1981,6 +1971,27 @@ EULNO_EXPORT int32_t eulno_shark_decode(
 
     SharkResonatorArena arena;
     if (arena_alloc(&arena, table_scale) != 0) { lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); return -3; }
+    memset(arena.valid_norm, 0, 512u);
+    for (int r = 0; r < n_act; r++) {
+        uint8_t b = *(rsrc + 4 + r);
+        *(b2r + b) = (uint8_t)r;
+        uint32_t pr = 1u;
+        for (int bp = 7; bp >= 0; bp--) {
+            uint8_t bit = (uint8_t)((b >> bp) & 1);
+            *(arena.valid_norm + pr) |= (uint8_t)(1u << bit);
+            pr = (pr << 1) | bit;
+        }
+    }
+    if (need_sonar && !arena.sonar_ctx && p_sonar_create) {
+        for (int tries = 0; tries < 50 && !arena.sonar_ctx; tries++) {
+#ifdef _WIN32
+            Sleep(20);
+#endif
+            arena.sonar_ctx = p_sonar_create();
+        }
+        if (!arena.sonar_ctx) { arena_free(&arena); lex_free(&lx); free(wrt_buf); free(b2r); free(pair_id); return -3; }
+    }
+
     int64_t pos = hdr_len, act_p1 = -1, act_p2 = -1;
     uint32_t word_hash = 2166136261u, prev_word_hash = 2166136261u;
     uint8_t word_len = 0, word_first = 0, num_len = 0;
