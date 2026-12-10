@@ -13,11 +13,10 @@
 #               Logit-APM cascade with strict rank and chunk bounds guards).
 # ==============================================================================
 
-import os
 import struct
 import ctypes
 import numpy as np
-from .rans_codec import MAX_SAFE_CHUNK_SIZE
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, load_canonical_c99_lib
 from .g8_shark_pocket_ai import STRETCH_LUT, SQUASH_LUT, LAPLACE_LUT, CHAR_TYPE_LUT
 
 GEAR_ID = 10
@@ -31,33 +30,24 @@ E_IND1, E_IND2, E_IND4, E_PYR = 15, 16, 17, 18
 E_M1, E_M2, E_M3 = 19, 20, 21
 _I0, _I1, _I2 = 0, 1, 2
 
-
 def _load_comp_core():
-    gear_dir = os.path.dirname(os.path.abspath(__file__))
-    cmd_dir = os.path.dirname(gear_dir)
-    project_dir = os.path.dirname(cmd_dir)
-    dll_dir = os.path.join(project_dir, "dll")
-    local_dll_dir = os.path.join(os.getcwd(), "dll")
-    for name in ("eulno_shark_comp_core.dll", "eulno_shark_comp_core.so"):
-        for base in (dll_dir, local_dll_dir, cmd_dir, gear_dir, os.getcwd()):
-            path = os.path.join(base, name)
-            if os.path.isfile(path):
-                try:
-                    lib = ctypes.CDLL(path)
-                    lib.eulno_comp_encode.argtypes = (
-                        ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32,
-                        ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_int32),
-                    )
-                    lib.eulno_comp_encode.restype = ctypes.c_int32
-                    lib.eulno_comp_decode.argtypes = (
-                        ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint32, ctypes.c_int32,
-                        ctypes.c_char_p, ctypes.c_int32,
-                    )
-                    lib.eulno_comp_decode.restype = ctypes.c_int32
-                    return lib
-                except Exception:
-                    continue
-    return None
+    lib = load_canonical_c99_lib("eulno_shark_comp_core")
+    if lib is None:
+        return None
+    try:
+        lib.eulno_comp_encode.argtypes = (
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32,
+            ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(ctypes.c_int32),
+        )
+        lib.eulno_comp_encode.restype = ctypes.c_int32
+        lib.eulno_comp_decode.argtypes = (
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint32, ctypes.c_int32,
+            ctypes.c_char_p, ctypes.c_int32,
+        )
+        lib.eulno_comp_decode.restype = ctypes.c_int32
+        return lib
+    except AttributeError:
+        return None
 
 
 _COMP_LIB = _load_comp_core()

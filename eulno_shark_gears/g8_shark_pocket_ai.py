@@ -14,12 +14,11 @@
 # ==============================================================================
 
 
-import os
 import math
 import struct
 import ctypes
 import numpy as np
-from .rans_codec import MAX_SAFE_CHUNK_SIZE
+from .rans_codec import MAX_SAFE_CHUNK_SIZE, load_canonical_c99_lib
 
 GEAR_ID = 8
 GEAR_NAME = "G8_POCKET_AI_V63"
@@ -30,33 +29,24 @@ G8_SUBBLOCK_MAX = MAX_SAFE_CHUNK_SIZE
 G8_VALID_STRIDES = (1, 2, 4, 8, 16, 32, 64)
 G8_VALID_SCALES = (1, 2, 4, 16)
 
-
 def _load_c99_core():
-    gear_dir = os.path.dirname(os.path.abspath(__file__))
-    cmd_dir = os.path.dirname(gear_dir)
-    project_dir = os.path.dirname(cmd_dir)
-    dll_dir = os.path.join(project_dir, "dll")
-    local_dll_dir = os.path.join(os.getcwd(), "dll")
-    for name in ("eulno_shark_fast_core.dll", "eulno_shark_fast_core.so"):
-        for base in (dll_dir, local_dll_dir, cmd_dir, gear_dir, os.getcwd()):
-            path = os.path.join(base, name)
-            if os.path.isfile(path):
-                try:
-                    lib = ctypes.CDLL(path)
-                    lib.eulno_g8_v51_encode.argtypes = (
-                        ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint8, ctypes.c_uint8,
-                        ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(ctypes.c_uint32),
-                    )
-                    lib.eulno_g8_v51_encode.restype = ctypes.c_int32
-                    lib.eulno_g8_v51_decode.argtypes = (
-                        ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint8, ctypes.c_uint8,
-                        ctypes.c_uint32, ctypes.c_char_p, ctypes.c_int32,
-                    )
-                    lib.eulno_g8_v51_decode.restype = ctypes.c_int32
-                    return lib
-                except Exception:
-                    continue
-    return None
+    lib = load_canonical_c99_lib("eulno_shark_fast_core")
+    if lib is None:
+        return None
+    try:
+        lib.eulno_g8_v51_encode.argtypes = (
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint8, ctypes.c_uint8,
+            ctypes.c_char_p, ctypes.c_int32, ctypes.POINTER(ctypes.c_uint32),
+        )
+        lib.eulno_g8_v51_encode.restype = ctypes.c_int32
+        lib.eulno_g8_v51_decode.argtypes = (
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint8, ctypes.c_uint8,
+            ctypes.c_uint32, ctypes.c_char_p, ctypes.c_int32,
+        )
+        lib.eulno_g8_v51_decode.restype = ctypes.c_int32
+        return lib
+    except AttributeError:
+        return None
 
 
 _C99_LIB = _load_c99_core()

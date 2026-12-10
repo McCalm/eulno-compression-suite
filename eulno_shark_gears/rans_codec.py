@@ -24,39 +24,74 @@ RANS256_BITS = 12
 RANS256_M = 1 << RANS256_BITS
 RANS256_L = 1 << 16
 
+def load_canonical_c99_lib(fallback_stem: str):
+    """Loads central enshark.dll first, then dll/<fallback_stem> via canonical paths (§ 7)."""
+    import platform
+
+    sys_name = platform.system()
+    ext = ".dll" if sys_name == "Windows" else (".dylib" if sys_name == "Darwin" else ".so")
+    central_name = f"enshark{ext}"
+    fallback_name = f"{fallback_stem}{ext}"
+
+    onefile_bin = os.environ.get("NUITKA_ONEFILE_BINARY")
+    is_frozen = bool(onefile_bin) or getattr(sys, "frozen", False) or ("__compiled__" in globals())
+    exe_path = onefile_bin or (sys.argv[0] if is_frozen and sys.argv and sys.argv[0] else sys.executable)
+    exe_dir = os.path.dirname(os.path.realpath(exe_path))
+    gear_dir = os.path.dirname(os.path.realpath(__file__))
+    cmd_dir = os.path.dirname(gear_dir)
+    root_dir = os.path.dirname(cmd_dir)
+
+    search_dirs = (exe_dir,) if is_frozen else (
+        exe_dir,
+        os.path.join(root_dir, "dll"),
+        os.path.join(os.path.realpath(os.getcwd()), "dll"),
+        cmd_dir,
+        gear_dir,
+    )
+
+    for lib_name in (central_name, fallback_name):
+        for base in search_dirs:
+            if not os.path.isdir(base):
+                continue
+            cand = os.path.realpath(os.path.join(base, lib_name))
+            if os.path.dirname(cand) != os.path.realpath(base) or not os.path.isfile(cand):
+                continue
+            dll_handle = None
+            try:
+                if os.name == "nt" and hasattr(os, "add_dll_directory"):
+                    dll_handle = os.add_dll_directory(os.path.realpath(base))
+                return ctypes.CDLL(cand, winmode=0) if os.name == "nt" else ctypes.CDLL(cand)
+            except OSError:
+                continue
+            finally:
+                if dll_handle is not None:
+                    dll_handle.close()
+    return None
 
 def _load_vortex_c99_lib():
-    lib_name = "eulno_shark_vortex.dll" if sys.platform == "win32" else "eulno_shark_vortex.so"
-    here = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.abspath(os.path.join(here, "..", "..", "dll", lib_name)),
-        os.path.abspath(os.path.join(here, "..", "dll", lib_name)),
-        os.path.abspath(os.path.join(here, lib_name)),
-    ]
-    for path in candidates:
-        if os.path.isfile(path):
-            try:
-                lib = ctypes.CDLL(path)
-                lib.eulno_vortex_rans256_encode.argtypes = [
-                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
-                ]
-                lib.eulno_vortex_rans256_encode.restype = ctypes.c_int32
-                lib.eulno_vortex_rans256_decode.argtypes = [
-                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
-                ]
-                lib.eulno_vortex_rans256_decode.restype = ctypes.c_int32
-                lib.eulno_vortex_encode.argtypes = [
-                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
-                ]
-                lib.eulno_vortex_encode.restype = ctypes.c_int32
-                lib.eulno_vortex_decode.argtypes = [
-                    ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
-                ]
-                lib.eulno_vortex_decode.restype = ctypes.c_int32
-                return lib
-            except Exception:
-                pass
-    return None
+    lib = load_canonical_c99_lib("eulno_shark_vortex")
+    if lib is None:
+        return None
+    try:
+        lib.eulno_vortex_rans256_encode.argtypes = [
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+        ]
+        lib.eulno_vortex_rans256_encode.restype = ctypes.c_int32
+        lib.eulno_vortex_rans256_decode.argtypes = [
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+        ]
+        lib.eulno_vortex_rans256_decode.restype = ctypes.c_int32
+        lib.eulno_vortex_encode.argtypes = [
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+        ]
+        lib.eulno_vortex_encode.restype = ctypes.c_int32
+        lib.eulno_vortex_decode.argtypes = [
+            ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32
+        ]
+        lib.eulno_vortex_decode.restype = ctypes.c_int32
+        return lib
+    except AttributeError:
+        return None
 
 
 VORTEX_C99_LIB = _load_vortex_c99_lib()
@@ -194,56 +229,9 @@ def rans256_decode(blob: bytes) -> bytes:
         raise ValueError("ctx2-rANS final state invariant failed.")
     return bytes(out)
 
-
 def load_shark_c_gear(stem: str):
-    """Loads dll/<stem>.dll/.so/.dylib with automatic portable gcc build fallback."""
-    import platform
-    import subprocess
-
-    sys_name = platform.system()
-    ext = ".dll" if sys_name == "Windows" else (".dylib" if sys_name == "Darwin" else ".so")
-    lib_name = f"{stem}{ext}"
-
-    gear_dir = os.path.dirname(os.path.abspath(__file__))
-    cmd_dir = os.path.dirname(gear_dir)
-    root_dir = os.path.dirname(cmd_dir)
-    base_dirs = (
-        os.path.join(root_dir, "dll"),
-        os.path.join(os.getcwd(), "dll"),
-        cmd_dir,
-        gear_dir,
-    )
-
-    found_lib = None
-    found_src = None
-    for base in base_dirs:
-        lp = os.path.join(base, lib_name)
-        if os.path.isfile(lp) and found_lib is None:
-            found_lib = lp
-        sp = os.path.join(base, f"{stem}.c")
-        if os.path.isfile(sp) and found_src is None:
-            found_src = sp
-
-    if found_lib is None and found_src is not None:
-        target_lib = os.path.join(os.path.dirname(found_src), lib_name)
-        cmd = ["gcc", "-O3", "-std=c99", "-shared"]
-        if sys_name != "Windows":
-            cmd.append("-fPIC")
-        cmd.extend([found_src, "-o", target_lib])
-        try:
-            subprocess.run(cmd, check=True)
-            if os.path.isfile(target_lib):
-                found_lib = target_lib
-        except Exception:
-            return None
-
-    if found_lib is None:
-        return None
-    try:
-        return ctypes.CDLL(found_lib)
-    except Exception:
-        return None
-
+    """Loads central enshark.dll or dll/<stem>.dll/.so/.dylib via canonical paths."""
+    return load_canonical_c99_lib(stem)
 
 
 def rans256_ctx2_encode(s0_bytes: bytes, s1_bytes: bytes, ctx_flags: np.ndarray) -> bytes:

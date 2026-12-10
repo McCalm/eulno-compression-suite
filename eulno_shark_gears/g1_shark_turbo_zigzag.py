@@ -1,15 +1,15 @@
 # ==============================================================================
-# FILE:         eulno_gears/g1_shark_turbo_zigzag.py
+# FILE:         eulno_shark_gears/g1_shark_turbo_zigzag.py
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       Gear 1 (G1_TURBO_ZIGZAG) - Stride-Order Delta & Parity Ring-ZigZag
 # PROJECT:      EULNO (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.2.4 (CLEAN_MODULAR)
-# DATE:         2026-11-28 23:05
+# VERSION:      v1.4.0 (DETERMINISTIC_K1)
+# DATE:         2026-12-09 20:30
 #
-# DESCRIPTION:  Unified integer Stride-Order difference operator (s in {1, 32,
-#               512, 1024}, k in {1, 2}) in Z/256Z with branchless parity Ring-
-#               ZigZag bijection and 256-symbol rANS entropy coding.
+# DESCRIPTION:  Unified integer Stride-Order 1st-derivative difference operator
+#               (s in {1, 32, 512, 1024}, k = 1) in Z/256Z with branchless
+#               parity Ring-ZigZag bijection and 256-symbol rANS entropy coding.
 # ==============================================================================
 
 import ctypes
@@ -40,7 +40,7 @@ def _zigzag_inv_u8(zz: np.ndarray) -> np.ndarray:
 
 
 def encode(chunk: bytes) -> bytes:
-    """Encodes chunk using best (stride s, derivative order k) delta + rANS-256."""
+    """Encodes chunk using best stride s (order k=1) delta + ZigZag + rANS-256."""
     n = len(chunk)
     if n == 0:
         return struct.pack("<HB", 1, 1)
@@ -48,26 +48,23 @@ def encode(chunk: bytes) -> bytes:
         dst_cap = n + 4096
         dst = ctypes.create_string_buffer(dst_cap)
         rc = _G1_LIB.eulno_g1_encode(chunk, n, dst, dst_cap)
-        if rc > 0:
+        if rc > 0 and dst.raw[2] == 1:
             return dst.raw[:rc]
     arr = np.frombuffer(chunk, dtype=np.uint8)
-    best_s, best_k, best_res = 1, 1, arr
-    best_z = int(np.count_nonzero(arr == 0))
+    best_s = 1
+    best_res = None
+    best_z = -1
     for s in (1, 32, 512, 1024):
-        if n <= s * 2:
+        if n <= s:
             continue
         d1 = (arr[s:].astype(np.int16) - arr[:-s].astype(np.int16)).astype(np.int8)
         r1 = np.concatenate((arr[:s], _zigzag_fwd_u8(d1)))
         z1 = int(np.count_nonzero(r1 == 0))
         if z1 > best_z:
-            best_s, best_k, best_res, best_z = s, 1, r1, z1
-        if n > s * 3:
-            d2 = (d1[s:].astype(np.int16) - d1[:-s].astype(np.int16)).astype(np.int8)
-            r2 = np.concatenate((arr[:s], d1[:s].view(np.uint8), _zigzag_fwd_u8(d2)))
-            z2 = int(np.count_nonzero(r2 == 0))
-            if z2 > best_z:
-                best_s, best_k, best_res, best_z = s, 2, r2, z2
-    return struct.pack("<HB", best_s, best_k) + rans256_encode(best_res.tobytes())
+            best_s, best_res, best_z = s, r1, z1
+    if best_res is None:
+        best_s, best_res = 1, arr
+    return struct.pack("<HB", best_s, 1) + rans256_encode(best_res.tobytes())
 
 
 def decode(blob: bytes, expected_len: int) -> bytes:
@@ -81,12 +78,11 @@ def decode(blob: bytes, expected_len: int) -> bytes:
         if len(blob) != 3:
             raise ValueError("Trailing bytes in empty G1 stream.")
         return b""
-    if _G1_LIB is not None and expected_len <= MAX_SAFE_CHUNK_SIZE:
+    if _G1_LIB is not None and k == 1 and expected_len <= MAX_SAFE_CHUNK_SIZE:
         out = ctypes.create_string_buffer(expected_len)
         rc = _G1_LIB.eulno_g1_decode(blob, len(blob), out, expected_len)
-        if rc != 0:
-            raise ValueError(f"C99 G1_TURBO_ZIGZAG decode failed ({rc}).")
-        return out.raw
+        if rc == 0:
+            return out.raw
     raw = rans256_decode(blob[3:])
     if len(raw) != expected_len:
         raise ValueError("G1_TURBO_ZIGZAG length mismatch.")
