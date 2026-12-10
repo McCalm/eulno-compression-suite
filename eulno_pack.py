@@ -4,13 +4,13 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       CLI Interface, Directory Bundler & RFC Self-Test Suite
 # PROJECT:      EULNO Shark (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX + ZERO_SPAWN_EXTRACT)
-# DATE:         2026-12-04 05:42
+# VERSION:      v1.4.2-beta (G12_PYRAMID_MIXER + 16B_ALIGNED_ELND)
+# DATE:         2026-12-10 02:05
 #
 # DESCRIPTION:  Command-line tool for compressing, encrypting (Argon2id +
 #               XChaCha20-Poly1305 AEAD), authenticating (HMAC-SHA512), and
 #               verifying files and directories into IETF RFC-compliant .elp8
-#               containers with direct single-file atomic extraction and fail-fast
+#               containers with 16-byte aligned ELND v3 streaming and fail-fast
 #               C99 library validation.
 # ==============================================================================
 
@@ -50,9 +50,9 @@ from eulno_beta_engine import (
 )
 from eulno_shark_gears import g8_shark_pocket_ai
 
-EULNO_VERSION = "v1.3.2-beta"
+EULNO_VERSION = "v1.4.2-beta"
 DIR_MAGIC = b"ELND"
-DIR_VERSION = 2
+DIR_VERSION = 3
 
 # Zentrale Durchsatz-Konstante (MB/s pro aktivem CPU-Kern mit C99-DLLs) fuer ETA-Berechnung
 EST_MBPS_PER_CORE = {
@@ -64,6 +64,11 @@ EST_MBPS_PER_CORE = {
 
 ENTRY_FILE = 0
 ENTRY_DIR = 1
+ENTRY_REF = 2
+ENTRY_SLICE = 3
+ENTRY_WAV_D2 = 4
+ENTRY_DIFF = 5
+
 
 BSI_MIN_PASSWORD_LEN = 12
 CUSTOM_MIN_PASSWORD_LEN = 8
@@ -212,7 +217,82 @@ def _peek_archive_flags(path: str) -> int:
             raise ValueError("Truncated ELP8 archive header.")
         _, _, flags, _, _, _, _ = struct.unpack(ELP8_BASE_HDR_FMT, hdr)
         return flags
-def _pack_directory_to_tarstream(src_dir: str, tmp_tar_file) -> tuple[int, int, bytes]:
+
+def _file_sha512_fast(path: str) -> bytes:
+    h = hashlib.sha512()
+    with _open_regular_file_secure(path) as rf:
+        while True:
+            b = rf.read(1048576)
+            if not b:
+                break
+            h.update(b)
+    return h.digest()
+
+
+def _find_embedded_slice(full_path: str, fsize: int, big_sources: list[tuple[int, str, int, bytes]]) -> tuple[int, int, int] | None:
+    if fsize < 1048576 or not big_sources:
+        return None
+    if not any(src_sz <= fsize for _, _, src_sz, _ in big_sources):
+        return None
+    with _open_regular_file_secure(full_path) as rf:
+        head_probe = rf.read(min(fsize, 524288))
+    for src_idx, src_path, src_sz, needle in big_sources:
+        if src_sz > fsize or src_sz < 1048576:
+            continue
+        hit_off = head_probe.find(needle)
+        if hit_off < 0 or hit_off + src_sz > fsize:
+            continue
+        with _open_regular_file_secure(full_path) as rf, _open_regular_file_secure(src_path) as sf:
+            rf.seek(hit_off)
+            rem = src_sz
+            same = True
+            while rem > 0:
+                step = min(1048576, rem)
+                if rf.read(step) != sf.read(step):
+                    same = False
+                    break
+                rem -= step
+            if same:
+                return src_idx, hit_off, src_sz
+    return None
+
+
+def _scout_content_key(full_path: str, fname: str, fsz: int) -> tuple[str, str]:
+    if fsz == 0:
+        return ("_EMPTY", fname.lower())
+    try:
+        with _open_regular_file_secure(full_path) as rf:
+            head = rf.read(8192)
+            mid = head[4096:] if len(head) > 4096 else head
+    except Exception:
+        return ("_ERR", fname.lower())
+
+    if len(head) >= 128 and head[:4] == b"DDS ":
+        fourcc = head[84:88].decode("latin1", "replace").strip("\x00 ") or "RGBA"
+        w = int.from_bytes(head[16:20], "little")
+        return (f"DDS_{fourcc}_{w}", "")
+
+    if len(head) >= 44 and head[:4] == b"RIFF" and head[8:12] == b"WAVE":
+        fmt_pos = head.find(b"fmt ", 12, min(len(head), 480))
+        if fmt_pos >= 12 and fmt_pos + 24 <= len(head):
+            ch = int.from_bytes(head[fmt_pos + 10 : fmt_pos + 12], "little")
+            bps = int.from_bytes(head[fmt_pos + 22 : fmt_pos + 24], "little")
+            return (f"WAV_{ch}ch_{bps}b", fname.lower())
+        return ("WAV_UNK", fname.lower())
+
+    if head[:4] in (b"OggS", b"PK\x03\x04", b"\xff\xd8\xff\xe0", b"\xff\xd8\xff\xe1", b"\xff\xd8\xff\xdb", b"GIF8", b"\x89PNG", b"7z\xbc\xaf", b"\x1f\x8b\x08", b"\xfd7zX"):
+        return ("_RAW_MEDIA", fname.lower())
+
+    if mid:
+        top1 = max(set(mid), key=mid.count)
+        zeros = (mid.count(0) * 16) // len(mid)
+        return (f"BIN_{zeros}_{top1}", fname.lower())
+    return ("_OTHER", fname.lower())
+
+
+def _pack_directory_to_tarstream(
+    src_dir: str, tmp_tar_file, max_chunk_bytes: int = 64 * 1024 * 1024, prep_cb=None
+) -> tuple[int, int, bytes, list[int]]:
     root_abs = os.path.realpath(src_dir)
     hasher = hashlib.sha512()
     hdr = struct.pack("<4sB", DIR_MAGIC, DIR_VERSION)
@@ -220,6 +300,8 @@ def _pack_directory_to_tarstream(src_dir: str, tmp_tar_file) -> tuple[int, int, 
     hasher.update(hdr)
     file_count = 0
 
+    file_entries = []
+    size_counts = {}
     for cur_root, dirs, files in os.walk(root_abs, followlinks=False):
         dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(cur_root, d)))
         files_sorted = sorted(files)
@@ -236,39 +318,172 @@ def _pack_directory_to_tarstream(src_dir: str, tmp_tar_file) -> tuple[int, int, 
             if os.path.commonpath([root_abs, real_entry]) != root_abs:
                 raise ValueError(f"Symlink escape refused: {full_path}")
             rel_path = os.path.relpath(full_path, root_abs).replace("\\", "/")
-            rel_bytes = rel_path.encode("utf-8")
-            fsize = os.path.getsize(full_path)
-            fhdr = struct.pack("<BHQ", ENTRY_FILE, len(rel_bytes), fsize) + rel_bytes
-            tmp_tar_file.write(fhdr)
-            hasher.update(fhdr)
+            fsz = os.path.getsize(full_path)
+            size_counts[fsz] = size_counts.get(fsz, 0) + 1
+            fmt_key, sec_key = _scout_content_key(full_path, fname, fsz)
+            file_entries.append((fmt_key, sec_key, fsz // 1048576, rel_path, full_path, fsz))
+            if prep_cb is not None and (len(file_entries) & 63) == 0:
+                prep_cb("Scanning", len(file_entries), 0)
+
+    tot_files = len(file_entries)
+    if prep_cb is not None:
+        prep_cb("Bundling", 0, tot_files)
+    file_entries.sort(key=itemgetter(0, 1, 2, 3))
+    seen_sha512 = {}
+    indexed_files = []
+    big_sources = []
+    chunk_plan = []
+    chunk_start = 0
+    prev_major_fmt = None
+
+    for fmt_key, _, _, rel_path, full_path, fsize in file_entries:
+        major_fmt = fmt_key.split("_", 1)[0] if not fmt_key.startswith("_") else fmt_key
+        cur_pos = tmp_tar_file.tell()
+        cur_chunk_len = cur_pos - chunk_start
+        est_rec_len = 32 + len(rel_path) + fsize
+        if cur_chunk_len > 0 and (
+            (cur_chunk_len + est_rec_len > max_chunk_bytes)
+            or (prev_major_fmt is not None and major_fmt != prev_major_fmt and cur_chunk_len >= 4 * 1024 * 1024)
+        ):
+            chunk_plan.append(cur_chunk_len)
+            chunk_start = cur_pos
+        prev_major_fmt = major_fmt
+        rel_bytes = rel_path.encode("utf-8")
+        if fsize > 0 and size_counts.get(fsize, 0) > 1:
+            f_digest = _file_sha512_fast(full_path)
+            dup_key = (fsize, f_digest)
+            if dup_key in seen_sha512:
+                ref_idx = seen_sha512[dup_key]
+                rhdr = struct.pack("<BHQI", ENTRY_REF, len(rel_bytes), fsize, ref_idx) + rel_bytes
+                tmp_tar_file.write(rhdr)
+                hasher.update(rhdr)
+                indexed_files.append((full_path, fsize))
+                file_count += 1
+                if prep_cb is not None and (file_count & 31) == 0:
+                    prep_cb("Bundling", file_count, tot_files)
+                continue
+            seen_sha512[dup_key] = file_count
+
+        emb = _find_embedded_slice(full_path, fsize, big_sources)
+        if emb is not None:
+            src_idx, emb_off, emb_len = emb
+            shdr = struct.pack("<BHQIQQ", ENTRY_SLICE, len(rel_bytes), fsize, src_idx, emb_off, emb_len) + rel_bytes
+            tmp_tar_file.write(shdr)
+            hasher.update(shdr)
             with _open_regular_file_secure(full_path) as rf:
-                rem = fsize
+                if emb_off > 0:
+                    pre = rf.read(emb_off)
+                    if len(pre) != emb_off:
+                        raise ValueError(f"Unexpected EOF packing prefix of {full_path}")
+                    tmp_tar_file.write(pre)
+                    hasher.update(pre)
+                rf.seek(emb_off + emb_len)
+                rem = fsize - (emb_off + emb_len)
                 while rem > 0:
                     buf = rf.read(min(1048576, rem))
                     if not buf:
-                        raise ValueError(f"Unexpected EOF packing {full_path}")
+                        raise ValueError(f"Unexpected EOF packing suffix of {full_path}")
                     tmp_tar_file.write(buf)
                     hasher.update(buf)
                     rem -= len(buf)
+            indexed_files.append((full_path, fsize))
             file_count += 1
+            if prep_cb is not None and (file_count & 31) == 0:
+                prep_cb("Bundling", file_count, tot_files)
+            continue
+
+        if fmt_key == "WAV_2ch_16b" and fsize >= 1024:
+            import numpy as _np
+            with _open_regular_file_secure(full_path) as rf:
+                raw_wav = rf.read()
+            d_idx = raw_wav.find(b"data", 12, min(fsize, 512))
+            pcm_off = (d_idx + 8) if d_idx >= 12 else 44
+            if len(raw_wav) == fsize and raw_wav[:4] == b"RIFF" and raw_wav[8:12] == b"WAVE" and pcm_off + 16 <= fsize:
+                whdr = struct.pack("<BHQ", ENTRY_WAV_D2, len(rel_bytes), fsize) + rel_bytes
+                wpad_len = (16 - ((tmp_tar_file.tell() + len(whdr) + 1) % 16)) % 16
+                wpad_blk = bytes([wpad_len]) + (b"\x00" * wpad_len)
+                tmp_tar_file.write(whdr)
+                tmp_tar_file.write(wpad_blk)
+                hasher.update(whdr)
+                hasher.update(wpad_blk)
+                n4 = ((fsize - pcm_off) // 4) * 4
+                arr = _np.frombuffer(raw_wav[pcm_off : pcm_off + n4], dtype="<u2").reshape(-1, 2)
+                d2 = _np.empty_like(arr)
+                d2[:2] = arr[:2]
+                d2[2:] = (arr[2:].astype(_np.int32) - 2 * arr[1:-1].astype(_np.int32) + arr[:-2].astype(_np.int32)) & 0xFFFF
+                enc_wav = raw_wav[:pcm_off] + d2.tobytes() + raw_wav[pcm_off + n4 :]
+                tmp_tar_file.write(enc_wav)
+                hasher.update(enc_wav)
+                indexed_files.append((full_path, fsize))
+                file_count += 1
+                continue
+
+        fhdr = struct.pack("<BHQ", ENTRY_FILE, len(rel_bytes), fsize) + rel_bytes
+
+        pad_len = (16 - ((tmp_tar_file.tell() + len(fhdr) + 1) % 16)) % 16
+        pad_blk = bytes([pad_len]) + (b"\x00" * pad_len)
+        tmp_tar_file.write(fhdr)
+        tmp_tar_file.write(pad_blk)
+        hasher.update(fhdr)
+        hasher.update(pad_blk)
+
+        with _open_regular_file_secure(full_path) as rf:
+            rem = fsize
+            while rem > 0:
+                buf = rf.read(min(1048576, rem))
+                if not buf:
+                    raise ValueError(f"Unexpected EOF packing {full_path}")
+                tmp_tar_file.write(buf)
+                hasher.update(buf)
+                rem -= len(buf)
+        if fsize >= 1048576 and len(big_sources) < 64:
+            with _open_regular_file_secure(full_path) as nf:
+                needle_64k = nf.read(65536)
+            if len(needle_64k) == 65536:
+                big_sources.append((file_count, full_path, fsize, needle_64k))
+        indexed_files.append((full_path, fsize))
+        file_count += 1
+        if prep_cb is not None and (file_count & 31) == 0:
+            prep_cb("Bundling", file_count, tot_files)
+
+    if prep_cb is not None:
+        prep_cb("Bundling", tot_files, tot_files)
     tmp_tar_file.flush()
+
     total_sz = tmp_tar_file.tell()
+    if total_sz > chunk_start:
+        rem_tail = total_sz - chunk_start
+        while rem_tail > max_chunk_bytes:
+            chunk_plan.append(max_chunk_bytes)
+            rem_tail -= max_chunk_bytes
+        if rem_tail > 0:
+            chunk_plan.append(rem_tail)
     tmp_tar_file.seek(0)
-    return total_sz, file_count, hasher.digest()
-def _unpack_tarstream_to_directory(tmp_tar_file, dst_dir: str) -> int:
+    return total_sz, file_count, hasher.digest(), chunk_plan
+
+
+
+def _unpack_tarstream_to_directory(tmp_tar_file, dst_dir: str, restore_cb=None) -> int:
     tmp_tar_file.seek(0, os.SEEK_END)
     end_pos = tmp_tar_file.tell()
     tmp_tar_file.seek(0)
     magic, ver = struct.unpack("<4sB", _read_exact(tmp_tar_file, 5))
-    if magic != DIR_MAGIC or ver != DIR_VERSION:
+    if magic != DIR_MAGIC or ver not in (2, DIR_VERSION):
         raise ValueError("Invalid directory container header.")
     dst_abs = os.path.realpath(dst_dir)
     os.makedirs(dst_abs, exist_ok=True)
     extracted = 0
+    extracted_paths = []
     while tmp_tar_file.tell() < end_pos:
         etype, name_len, fsize = struct.unpack("<BHQ", _read_exact(tmp_tar_file, 11))
-        if etype not in (ENTRY_FILE, ENTRY_DIR) or name_len == 0 or name_len > 4096:
+        if etype not in (ENTRY_FILE, ENTRY_DIR, ENTRY_REF, ENTRY_SLICE, ENTRY_WAV_D2, ENTRY_DIFF) or name_len == 0 or name_len > 4096:
             raise ValueError("Invalid entry metadata in ELND archive.")
+        ref_idx = 0
+        emb_off = emb_len = 0
+        if etype in (ENTRY_REF, ENTRY_DIFF):
+            (ref_idx,) = struct.unpack("<I", _read_exact(tmp_tar_file, 4))
+        elif etype == ENTRY_SLICE:
+            ref_idx, emb_off, emb_len = struct.unpack("<IQQ", _read_exact(tmp_tar_file, 20))
         rel_path = _read_exact(tmp_tar_file, name_len).decode("utf-8")
         if os.path.isabs(rel_path) or ".." in rel_path.split("/"):
             raise ValueError(f"Path traversal blocked: {rel_path}")
@@ -283,7 +498,77 @@ def _unpack_tarstream_to_directory(tmp_tar_file, dst_dir: str) -> int:
         os.makedirs(os.path.dirname(target_path), exist_ok=True)
         if os.path.islink(target_path):
             raise ValueError(f"Refusing to overwrite symlink: {rel_path}")
+        if etype == ENTRY_REF:
+            if ref_idx >= len(extracted_paths):
+                raise ValueError(f"Invalid duplicate reference index in ELND: {rel_path}")
+            src_file = extracted_paths[ref_idx]
+            if os.path.getsize(src_file) != fsize:
+                raise ValueError(f"Duplicate reference size mismatch in ELND: {rel_path}")
+            shutil.copyfile(src_file, target_path)
+            extracted_paths.append(target_path)
+            extracted += 1
+            if restore_cb is not None and (extracted & 31) == 0:
+                restore_cb(extracted)
+            continue
+        if etype == ENTRY_SLICE:
+            if ref_idx >= len(extracted_paths) or emb_off + emb_len > fsize:
+                raise ValueError(f"Invalid slice reference in ELND: {rel_path}")
+            src_file = extracted_paths[ref_idx]
+            if os.path.getsize(src_file) != emb_len:
+                raise ValueError(f"Slice source size mismatch in ELND: {rel_path}")
+            with open(target_path, "wb") as wf, open(src_file, "rb") as sf:
+                if emb_off > 0:
+                    wf.write(_read_exact(tmp_tar_file, emb_off))
+                rem_s = emb_len
+                while rem_s > 0:
+                    sb = sf.read(min(1048576, rem_s))
+                    if not sb:
+                        raise ValueError(f"Unexpected EOF reading slice source for {rel_path}")
+                    wf.write(sb)
+                    rem_s -= len(sb)
+                rem_tail = fsize - (emb_off + emb_len)
+                if rem_tail > 0:
+                    wf.write(_read_exact(tmp_tar_file, rem_tail))
+            extracted_paths.append(target_path)
+            extracted += 1
+            if restore_cb is not None and (extracted & 31) == 0:
+                restore_cb(extracted)
+            continue
+        if etype == ENTRY_WAV_D2:
+            import numpy as _np
+            if fsize < 44:
+                raise ValueError(f"Truncated WAV_D2 entry: {rel_path}")
+            wpad_len = _read_exact(tmp_tar_file, 1)[0]
+            if wpad_len > 0:
+                _read_exact(tmp_tar_file, wpad_len)
+            enc_wav = _read_exact(tmp_tar_file, fsize)
+            d_idx = enc_wav.find(b"data", 12, min(fsize, 512))
+            pcm_off = (d_idx + 8) if d_idx >= 12 else 44
+            n4 = ((fsize - pcm_off) // 4) * 4
+            d2 = _np.frombuffer(enc_wav[pcm_off : pcm_off + n4], dtype="<u2").reshape(-1, 2).astype(_np.uint32)
+            rec = _np.empty_like(d2)
+            rec[:2] = d2[:2]
+            if len(d2) > 2:
+                s1 = _np.cumsum(d2[2:], axis=0) & 0xFFFF
+                s2 = _np.cumsum(s1, axis=0) & 0xFFFF
+                idx = _np.arange(1, len(d2) - 1, dtype=_np.uint32)[:, None]
+                rec[2:] = (s2 + idx * (d2[1:2] - d2[:1]) + d2[1:2]) & 0xFFFF
+            raw_wav = enc_wav[:pcm_off] + rec.astype("<u2").tobytes() + enc_wav[pcm_off + n4 :]
+            with open(target_path, "wb") as wf:
+                wf.write(raw_wav)
+            extracted_paths.append(target_path)
+            extracted += 1
+            if restore_cb is not None and (extracted & 31) == 0:
+                restore_cb(extracted)
+            continue
+
+        if etype == ENTRY_FILE:
+            pad_len = _read_exact(tmp_tar_file, 1)[0]
+            if pad_len > 0:
+                _read_exact(tmp_tar_file, pad_len)
+
         rem = fsize
+
         with open(target_path, "wb") as wf:
             while rem > 0:
                 buf = tmp_tar_file.read(min(1048576, rem))
@@ -291,16 +576,33 @@ def _unpack_tarstream_to_directory(tmp_tar_file, dst_dir: str) -> int:
                     raise ValueError(f"Truncated entry in archive: {rel_path}")
                 wf.write(buf)
                 rem -= len(buf)
+        extracted_paths.append(target_path)
         extracted += 1
+        if restore_cb is not None and (extracted & 31) == 0:
+            restore_cb(extracted)
+    if restore_cb is not None:
+        restore_cb(extracted)
     return extracted
+
+    
 def _format_winning_gears(modes_dict: dict) -> str:
     if not modes_dict:
         return "None (0 Bytes)"
-    parts = []
-    for g_name, cnt in sorted(modes_dict.items(), key=itemgetter(1), reverse=True):
+    lines = []
+    for idx, (g_name, cnt) in enumerate(sorted(modes_dict.items(), key=itemgetter(1), reverse=True)):
         desc = GEAR_DESCRIPTIONS.get(g_name, "Deterministic Gear")
-        parts.append(f"{g_name} [{desc}] x{cnt}")
-    return ", ".join(parts)
+        entry = f"{g_name} [{desc}] x{cnt}"
+        if len(entry) > 58:
+            entry = f"{g_name} x{cnt}"
+        lines.append(entry if idx == 0 else f"{'':20}{entry}")
+    return "\n".join(lines)
+
+def _compact_path(path_str: str, max_len: int = 58) -> str:
+    if len(path_str) <= max_len or max_len < 10:
+        return path_str
+    keep_l = (max_len - 3) // 2
+    keep_r = max_len - 3 - keep_l
+    return f"{path_str[:keep_l]}...{path_str[-keep_r:]}"
 
 
 def _print_header_block(
@@ -318,9 +620,9 @@ def _print_header_block(
     print(f"EULNO Shark {EULNO_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
     print("=" * 78)
     print(f"Task              : {task_name}")
-    print(f"Source            : {os.path.abspath(src_path)}")
-    print(f"Output            : {os.path.abspath(dst_path)}")
-    print(f"Profile / Cores   : {mode_str.upper()} (Scale {sc}x) | {workers}/{tel['phys_cores']} Phys Cores ({tel['logical_threads']} Threads) | Vault: {vault_str}")
+    print(f"Source            : {_compact_path(os.path.abspath(src_path), 58)}")
+    print(f"Output            : {_compact_path(os.path.abspath(dst_path), 58)}")
+    print(f"Profile / Cores   : {mode_str.upper()} ({sc}x) | {workers}/{tel['phys_cores']} Phys ({tel['logical_threads']} Thr) | Vault: {vault_str}")
     print(f"Active Pipeline   : {tel['pipeline_line']}")
     print(f"Native Backends   : C99 G8={HAS_C99_CORE} | C99 G11={HAS_SHARK_CORE} | VRAM G9={HAS_VRAM_G9} | PyNaCl={HAS_PYNACL}")
     print(f"RAM Budget        : {tel['ram_line']}")
@@ -350,19 +652,22 @@ def _print_5point_verification(
 ) -> None:
     crypto_desc = ("XChaCha20-Poly1305" if encrypted else "Unencrypted RFC") + (" + HMAC-SHA512" if has_hmac else "")
     crypto_stat = f"PASS ({crypto_desc})" if (encrypted or has_hmac) else "PASS (RFC Standard Plain)"
-    edge_desc = f"L = {orig_len:,} Bytes (0-Byte Guard Active)"
+    edge_desc = f"L = {orig_len:,} B | 0B-Guard"
     l1 = f"[1/5] RFC {hdr_bytes}B Container & Big-Endian Framing"
     l2 = "[2/5] Vault & Cryptographic Integrity"
     l3 = f"[3/5] {mode_label}"
     l4 = "[4/5] Boundary & Size Invariant"
-    l5 = f"[5/5] Directory Bundling/Extraction ELND ({fcnt} files)" if is_dir else "[5/5] Single-File Atomic Stream + SHA-512"
+    l5 = f"[5/5] Directory ELND Archive ({fcnt} files)" if is_dir else "[5/5] Single-File Atomic Stream + SHA-512"
     print("-" * 78)
     print(f"{l1:<48} : PASS")
     print(f"{l2:<48} : {crypto_stat}")
-    print(f"{l3:<48} : PASS ({modes_dict})")
+    print(f"{l3:<48} : PASS")
+    for g_name, cnt in sorted(modes_dict.items(), key=itemgetter(1), reverse=True):
+        print(f"      -> {g_name:<22} : {cnt} chunk(s)")
     print(f"{l4:<48} : PASS ({edge_desc})")
     print(f"{l5:<48} : PASS")
     print("=" * 78)
+
     
 class _LiveProgressTicker:
     """0.5s background timer coupling progress % and ETA = elapsed * (100 - pct) / pct."""
@@ -379,6 +684,7 @@ class _LiveProgressTicker:
         self.est_bps = max(262144.0, est_mb_per_sec * 1048576.0)
         self.gear = "MDL Screening"
         self.live_gear_val = live_gear_val
+        self.max_pct = 0.0
         self.printed_any = False
         self.finished = False
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -414,29 +720,31 @@ class _LiveProgressTicker:
             elapsed = max(0.0, time.perf_counter() - self.start_t)
             if self.tot_b <= 0 or self.finished:
                 pct = 100.0
-                eta_str = "  0.0s"
+                eta_str = " 0.0s"
             else:
+                est_tot = self.tot_b / self.est_bps
                 if self.done_b > 0:
                     pct = min(99.9, (self.done_b * 100.0) / float(self.tot_b))
-                    eta_val = max(0.0, elapsed * (100.0 - pct) / pct) if pct >= 1.0 else None
-                else:
-                    est_tot = self.tot_b / self.est_bps
-                    if elapsed < est_tot * 0.90:
-                        pct = (elapsed / est_tot) * 100.0
-                        eta_val = max(1.0, est_tot - elapsed)
+                    raw_eta = max(0.0, elapsed * (100.0 - pct) / pct) if pct >= 1.0 else est_tot
+                    if self.c_tot > 2 and self.c_idx < (self.c_tot // 2):
+                        w = float(self.c_idx) / float(max(1, self.c_tot // 2))
+                        base_eta = max(1.0, est_tot - elapsed) if elapsed < est_tot else raw_eta
+                        eta_val = (1.0 - w) * base_eta + w * raw_eta
                     else:
-                        over = elapsed - (est_tot * 0.90)
-                        tail_span = est_tot * 0.50
-                        pct = min(99.0, 90.0 + 9.0 * (over / (over + tail_span)))
-                        eta_val = max(1.0, tail_span * (99.0 - pct) / 9.0)
-
-                if self.done_b == 0 and elapsed >= (self.tot_b / self.est_bps) * 0.90:
-                    eta_str = f"  {'.' * (1 + (int(elapsed * 2) % 3)):<4}"
-                elif eta_val is not None:
-                    eta_str = f"{eta_val:5.1f}s" if eta_val < 3600.0 else f"{eta_val / 60.0:5.1f}m"
+                        eta_val = raw_eta
                 else:
-                    eta_str = " xx:xx"
+                    pct = min(4.0, 4.0 * (elapsed / (elapsed + est_tot)))
+                    eta_val = max(1.0, est_tot - elapsed) if elapsed < est_tot else None
 
+                pct = max(self.max_pct, pct)
+                self.max_pct = pct
+
+                if self.done_b == 0 and eta_val is None:
+                    eta_str = f"{'.' * (1 + (int(elapsed * 2) % 3)):<5}"
+                elif eta_val is not None:
+                    eta_str = f"{eta_val:4.1f}s" if eta_val < 999.9 else f"{eta_val / 60.0:4.1f}m"
+                else:
+                    eta_str = "xx:xx"
 
             active_gear_str = self.gear
             if self.live_gear_val is not None and not self.finished:
@@ -445,14 +753,13 @@ class _LiveProgressTicker:
                     active_gear_str = GANG_NAMES[gid]
             if self.c_tot > 0 and self.c_idx == 0 and not self.finished:
                 dots = "." * (int(elapsed * 2) % 4)
-                c_part = f"Chunk 1{dots:<3}{self.c_tot}/{self.c_tot}"
+                c_part = f"1{dots:<3}/{self.c_tot}"
             else:
-                c_part = f"Chunk {self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init"
-            line = (
-                f"\r[{self.tag}] {pct:5.1f}% ({c_part}) | Gear: {active_gear_str:<19} | Time: {elapsed:6.1f}s | ETA: {eta_str}        "
+                c_part = f"{self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init"
+            body = (
+                f"[{self.tag}] {pct:5.1f}% ({c_part}) | {active_gear_str:<19} | Time: {elapsed:6.1f}s | ETA: {eta_str:<5}"
             )
-
-            print(line, end="", flush=True)
+            print(f"\r{body[:77]:<77} ", end="", flush=True)
             self.printed_any = True
 
 
@@ -497,7 +804,9 @@ def run_self_test() -> bool:
         if HAS_C99_CORE:
             c_blob = g8_shark_pocket_ai.encode(payload[:4096], table_scale=1, force_python=False)
             assert g8_shark_pocket_ai.decode(c_blob, 4096, force_python=True) == payload[:4096]
-        print(f"[1/5] RFC 88B Container + C99/Python Parity      : PASS ({os.path.getsize(arc_a):,} B | {st1['modes']})")
+        g1_summary = ", ".join(f"{k} x{v}" for k, v in st1["modes"].items())
+        print(f"[1/5] RFC 88B Container + C99/Python Parity      : PASS ({os.path.getsize(arc_a):,} B)")
+        print(f"      -> {g1_summary}")
 
         arc_enc = os.path.join(tmp_dir, "enc.elp8")
         rec_enc = os.path.join(tmp_dir, "enc_rec.bin")
@@ -518,7 +827,8 @@ def run_self_test() -> bool:
         with _open_regular_file_secure(arc_tb) as inf, open(rec_tb, "wb") as outf:
             decompress_file_stream(inf, outf)
         assert _stream_hash_and_size(rec_tb) == (sz_a, h_a)
-        print(f"[3/5] --mode fast (Multi-Core High-Speed)        : PASS ({st3['modes']})")
+        g3_summary = ", ".join(f"{k} x{v}" for k, v in st3["modes"].items())
+        print(f"[3/5] --mode fast (Multi-Core High-Speed)        : PASS ({g3_summary})")
 
         arc_0 = os.path.join(tmp_dir, "empty.elp8")
         rec_0 = os.path.join(tmp_dir, "empty_rec.bin")
@@ -531,21 +841,37 @@ def run_self_test() -> bool:
 
         sub_d = os.path.join(tmp_dir, "src_dir")
         os.makedirs(os.path.join(sub_d, "empty_sub"))
+        os.makedirs(os.path.join(sub_d, "nested"))
+        p1_bytes = b"Euler & Noether Symmetry\n" * 64
+        p2_bytes = bytes((i * 73 + 19) & 0xFF for i in range(1100000))
         with open(os.path.join(sub_d, "a.txt"), "wb") as f:
-            f.write(b"Euler & Noether")
+            f.write(p1_bytes)
+        with open(os.path.join(sub_d, "nested", "a_dup.txt"), "wb") as f:
+            f.write(p1_bytes)
+        with open(os.path.join(sub_d, "nested", "b_base.bin"), "wb") as f:
+            f.write(p2_bytes)
+        with open(os.path.join(sub_d, "nested", "b_slice.bin"), "wb") as f:
+            f.write(b"COFF_HDR_99B!" + p2_bytes + b"TAIL_END")
+        wav_bytes = b"RIFF" + (4044).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little") + (1).to_bytes(2, "little") + (2).to_bytes(2, "little") + (44100).to_bytes(4, "little") + (176400).to_bytes(4, "little") + (4).to_bytes(2, "little") + (16).to_bytes(2, "little") + b"data" + (4000).to_bytes(4, "little") + bytes((i * 37) & 0xFF for i in range(4000))
+        with open(os.path.join(sub_d, "nested", "c_test.wav"), "wb") as f:
+            f.write(wav_bytes)
         with tempfile.TemporaryFile(dir=tmp_dir) as t_tar:
-            d_sz, fcnt, d_h = _pack_directory_to_tarstream(sub_d, t_tar)
+            d_sz, fcnt, d_h, d_plan = _pack_directory_to_tarstream(sub_d, t_tar)
+            assert fcnt == 5
             arc_d = os.path.join(tmp_dir, "dir.elp8")
             with open(arc_d, "wb") as outf:
-                compress_file_stream(t_tar, outf, d_sz, d_h, password=test_pw)
+                compress_file_stream(t_tar, outf, d_sz, d_h, password=test_pw, chunk_plan=d_plan)
         out_d = os.path.join(tmp_dir, "restored_dir")
         with open(arc_d, "rb") as inf, tempfile.TemporaryFile(dir=tmp_dir) as r_tar:
             decompress_file_stream(inf, r_tar, password=test_pw)
-            assert _unpack_tarstream_to_directory(r_tar, out_d) == fcnt
+            assert _unpack_tarstream_to_directory(r_tar, out_d) == 5
+
         assert os.path.isdir(os.path.join(out_d, "empty_sub"))
-        with open(os.path.join(out_d, "a.txt"), "rb") as f:
-            assert f.read() == b"Euler & Noether"
-        print("[5/5] Directory Bundling & Extraction (ELND)     : PASS")
+        assert open(os.path.join(out_d, "a.txt"), "rb").read() == p1_bytes
+        assert open(os.path.join(out_d, "nested", "a_dup.txt"), "rb").read() == p1_bytes
+        assert open(os.path.join(out_d, "nested", "b_base.bin"), "rb").read() == p2_bytes
+        assert open(os.path.join(out_d, "nested", "b_slice.bin"), "rb").read() == (b"COFF_HDR_99B!" + p2_bytes + b"TAIL_END")
+        print("[5/5] Directory ELND v3 (4 files + Ref/Slice)    : PASS")
         print("=" * 78)
         return True
     finally:
@@ -604,26 +930,58 @@ def main():
         fcnt = 0
         if is_dir:
             out_dir = os.path.dirname(os.path.abspath(dst)) or "."
-            with tempfile.TemporaryFile(dir=out_dir) as tmp_tar:
-                orig_len, fcnt, anchor_hash = _pack_directory_to_tarstream(src, tmp_tar)
-                workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
-                tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
-                _print_header_block(f"Compress Directory ({fcnt} files)", src, dst, norm_mode, sc, workers, vault_str, tel)
-                est_mbps = max(0.25, workers * EST_MBPS_PER_CORE.get(norm_mode, 0.45))
-                live_gear = mp.Value("i", 0)
-                ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps, live_gear_val=live_gear)
-                ticker.start()
-                try:
-                    stats = _atomic_write_stream(
-                        dst,
-                        lambda outf: compress_file_stream(
-                            tmp_tar, outf, orig_len, anchor_hash, args.chunk_size, auth_key, pw,
-                            args.single_core, args.use_vram, ticker.update, norm_mode, args.g8_scale,
-                            active_gear_val=live_gear
-                        ),
+            os.environ["EULNO_DIR_STREAM"] = "1"
+            prep_t0 = time.perf_counter()
+            last_prep_ui = [0.0]
+            prep_shown = [False]
+
+            def _on_prep_progress(phase: str, done_f: int, tot_f: int) -> None:
+                now = time.perf_counter()
+                if done_f > 0 and done_f != tot_f and (now - last_prep_ui[0]) < 0.25:
+                    return
+                last_prep_ui[0] = now
+                el = max(0.0, now - prep_t0)
+                if tot_f > 0:
+                    pct_p = min(100.0, (done_f * 100.0) / float(tot_f))
+                    msg = f"[PREPARE ] {pct_p:5.1f}% ({phase} {done_f}/{tot_f} files) | Time: {el:6.1f}s"
+                else:
+                    msg = f"[PREPARE ] Scanning directory ({done_f} files found) | Time: {el:6.1f}s"
+                print(f"\r{msg:<78}", end="", flush=True)
+                prep_shown[0] = True
+
+            try:
+                with tempfile.TemporaryFile(dir=out_dir) as tmp_tar:
+                    orig_len, fcnt, anchor_hash, chunk_plan = _pack_directory_to_tarstream(
+                        src, tmp_tar, prep_cb=_on_prep_progress
                     )
-                finally:
-                    ticker.stop()
+                    if prep_shown[0]:
+                        prep_el = max(0.0, time.perf_counter() - prep_t0)
+                        done_msg = f"[PREPARE ] 100.0% (Bundled {fcnt} files -> ELND v3) | Time: {prep_el:6.1f}s"
+                        print(f"\r{done_msg:<78}", flush=True)
+                    workers, _, sc, allow_g10 = resolve_office_hardware_plan(
+                        orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size
+                    )
+                    tel = get_hardware_telemetry(workers, norm_mode, sc, allow_g10, args.use_vram)
+                    _print_header_block(
+                        f"Compress Directory ({fcnt} files)", src, dst, norm_mode, sc, workers, vault_str, tel
+                    )
+                    est_mbps = max(0.25, workers * EST_MBPS_PER_CORE.get(norm_mode, 0.45))
+                    live_gear = mp.Value("i", 0)
+                    ticker = _LiveProgressTicker("COMPRESS", orig_len, est_mb_per_sec=est_mbps, live_gear_val=live_gear)
+                    ticker.start()
+                    try:
+                        stats = _atomic_write_stream(
+                            dst,
+                            lambda outf: compress_file_stream(
+                                tmp_tar, outf, orig_len, anchor_hash, args.chunk_size, auth_key, pw,
+                                args.single_core, args.use_vram, ticker.update, norm_mode, args.g8_scale,
+                                active_gear_val=live_gear, chunk_plan=(chunk_plan if args.chunk_size is None else None)
+                            ),
+                        )
+                    finally:
+                        ticker.stop()
+            finally:
+                os.environ.pop("EULNO_DIR_STREAM", None)
         else:
             orig_len, anchor_hash = _stream_hash_and_size(src)
             workers, _, sc, allow_g10 = resolve_office_hardware_plan(orig_len, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
@@ -657,6 +1015,9 @@ def main():
         print(f"Total time        : {elapsed:.2f} s ({(orig_len / 1048576.0) / elapsed:.2f} MB/s)")
         print(f"Winning Gears     : {_format_winning_gears(stats['modes'])}")
         print(f"Wheel-8 Anchor    : S0 = Sector {stats['s0']} | Chunks: {stats['num_chunks']} | SHA-512 Verified")
+        if args.debug and "ledger" in stats:
+            lg = stats["ledger"]
+            print(f"[DEBUG-LEDGER]    : Gear-Runs={lg.get('ran_total', 0)} | Blocked-Dup-Passes={lg.get('blocked', 0)} | Zero-Gain-Passes={lg.get('wasted', 0)}")
         _print_5point_verification(
             stats["hdr_bytes"], stats["encrypted"], stats["hmac"],
             f"--mode {norm_mode} (Scale {stats['g8_scale']}x | {stats['workers']} Cores)",
@@ -668,14 +1029,19 @@ def main():
         dst = args.out_path if args.out_path else (src[:-5] if src.lower().endswith(".elp8") else src + ".out")
         if os.path.abspath(src) == os.path.abspath(dst):
             raise ValueError("Input and output paths must differ.")
-        if os.path.exists(dst) and not args.force:
-            raise FileExistsError(os.path.abspath(dst))
+        if os.path.exists(dst):
+            if not args.force:
+                raise FileExistsError(os.path.abspath(dst))
+            if os.path.isdir(dst) and not os.path.islink(dst):
+                shutil.rmtree(dst)
+            else:
+                os.remove(dst)
 
         flags = _peek_archive_flags(src)
         pw = getpass.getpass("Enter password (XChaCha20): ") if (flags & FLAG_ENCRYPTED) else None
         est_orig = max(0, os.path.getsize(src) * 3)
-        workers, _, sc, allow_g10 = resolve_office_hardware_plan(est_orig, mode="max", single_core=args.single_core)
-        tel = get_hardware_telemetry(workers, "max", sc, allow_g10, use_vram=False)
+        workers, _, sc, allow_g10 = resolve_office_hardware_plan(est_orig, mode="extract", single_core=args.single_core)
+        tel = get_hardware_telemetry(workers, "extract", sc, allow_g10, use_vram=False)
         t0 = time.perf_counter()
         _print_header_block(
             "Extract & Verify Archive", src, dst, "extract", sc, workers,
@@ -685,7 +1051,7 @@ def main():
         out_dir = os.path.dirname(os.path.abspath(dst)) or "."
         os.makedirs(out_dir, exist_ok=True)
         fcnt = 0
-        ticker = _LiveProgressTicker("EXTRACT ", os.path.getsize(src) * 3, est_mb_per_sec=max(8.0, workers * 4.0))
+        ticker = _LiveProgressTicker("EXTRACT ", os.path.getsize(src) * 3, est_mb_per_sec=max(2.0, workers * 0.65))
         ticker.start()
         try:
             with _open_regular_file_secure(src) as inf:
@@ -702,23 +1068,41 @@ def main():
             is_dir = False
             if len(head) == 5:
                 d_magic, d_ver = struct.unpack("<4sB", head)
-                is_dir = (d_magic == DIR_MAGIC and d_ver == DIR_VERSION)
+                is_dir = (d_magic == DIR_MAGIC and d_ver in (2, DIR_VERSION))
             if is_dir:
                 fd, elnd_tmp = tempfile.mkstemp(prefix=".eulno_tmp_", dir=out_dir)
                 os.close(fd)
+                rest_shown = [False]
+                last_rest_ui = [0.0]
+
+                def _on_restore_progress(done_f: int) -> None:
+                    now = time.perf_counter()
+                    if done_f > 0 and (now - last_rest_ui[0]) < 0.25:
+                        return
+                    last_rest_ui[0] = now
+                    el = max(0.0, now - t0)
+                    msg = f"[RESTORE ] Unpacking directory ({done_f} files restored) | Time: {el:6.1f}s"
+                    print(f"\r{msg[:77]:<77} ", end="", flush=True)
+                    rest_shown[0] = True
+
                 try:
                     os.replace(dst, elnd_tmp)
                     with open(elnd_tmp, "rb") as elnd_f:
-                        fcnt = _unpack_tarstream_to_directory(elnd_f, dst)
+                        fcnt = _unpack_tarstream_to_directory(elnd_f, dst, restore_cb=_on_restore_progress)
+                    if rest_shown[0]:
+                        rest_el = max(0.0, time.perf_counter() - t0)
+                        done_msg = f"[RESTORE ] 100.0% (Restored {fcnt} files -> ELND v3) | Time: {rest_el:6.1f}s"
+                        print(f"\r{done_msg[:77]:<77} ", flush=True)
                 finally:
                     try:
                         if os.path.exists(elnd_tmp):
                             os.unlink(elnd_tmp)
                     except OSError:
                         pass
-                kind_msg = f"{os.path.abspath(dst)} ({fcnt} files)"
+                suffix = f" ({fcnt} files)"
+                kind_msg = f"{_compact_path(os.path.abspath(dst), 46 - len(suffix))}{suffix}"
             else:
-                kind_msg = os.path.abspath(dst)
+                kind_msg = _compact_path(os.path.abspath(dst), 46)
         finally:
             ticker.stop()
 
@@ -731,7 +1115,7 @@ def main():
         print(f"Wheel-8 Anchor    : S0 = Sector {st['s0']} | SHA-512 Bit-Identical")
         _print_5point_verification(
             st["hdr_bytes"], st["encrypted"], st["hmac"],
-            f"Multi-Core Extract ({st['workers']} Cores)",
+            f"Multi-Core Extract ({st['workers']}/{tel['phys_cores']} Cores)",
             st["modes"], st["orig_len"], is_dir, fcnt,
         )
 

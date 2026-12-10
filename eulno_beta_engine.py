@@ -4,8 +4,8 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # MODULE:       ELP8 Core Engine (RFC-88/152B Container, Auto-Config & MDL)
 # PROJECT:      EULNO (.elp8) - Deterministic Integer & Neural Compression Engine
-# VERSION:      v1.3.2-beta (ELP8_CORE_ENGINE + B1_VORTEX + ZERO_SPAWN_EXTRACT)
-# DATE:         2026-12-04 05:42
+# VERSION:      v1.4.2-beta (G12_EZF2_RESONATOR + 995_MDL_THRESHOLD)
+# DATE:         2026-12-10 02:28
 #
 # DESCRIPTION:  Implements the IETF RFC draft-heilos-eulno-elp8-00 Big-Endian
 #               container (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD,
@@ -47,6 +47,7 @@ from eulno_shark_gears import (
     g9_shark_vram_caravan,
     g10_shark_log_depth,
     g11_shark_resonator,
+    g12_ezf2_resonator,
     decode_gear_payload,
 )
 
@@ -99,6 +100,7 @@ GEAR_DESCRIPTIONS = {
     "G9_VRAM_CARAVAN": "1024-Lane GPU VRAM Caravan",
     "G10_LOG_DEPTH_COMP": "Log-Depth Order-12 Cascade",
     "G11_SHARK_RESONATOR": "32K-Vault + 64D-FWHT + 2D-Sonar",
+    "G12_EZF2_RESONATOR": "Multi-Stride Z-Resonance + Byte-rANS",
     "B1_SHARK_VORTEX": "Auto-Stride 4-Lane Helix + Wave Boost",
 }
 
@@ -122,9 +124,9 @@ ram_gb = auto
 worker_threads = auto
 worker_priority = normal
 default_mode = balanced
+balanced_g8_fallback = off
 g8_scale = auto
 min_chunk_mb = 4
-
 
 [Security]
 bsi_password_policy = on
@@ -133,10 +135,12 @@ disk_safety_buffer_mb = 2048
 
 
 def normalize_mode_name(mode: str | None) -> str:
-    """Normalizes mode names to fast, balanced, max, or competition."""
+    """Normalizes mode names to fast, balanced, max, competition, or extract."""
     m = (mode or "balanced").strip().lower()
     if m == "fast":
         return "fast"
+    if m == "extract":
+        return "extract"
     if m == "max":
         return "max"
     if m in ("competition", "comp"):
@@ -160,6 +164,7 @@ def load_global_config() -> dict:
         "worker_priority": "normal",
         "g8_scale": None,
         "default_mode": "balanced",
+        "balanced_g8_fallback": "off",
         "min_chunk_mb": 4,
         "disk_safety_buffer_mb": 2048,
         "bsi_password_policy": True,
@@ -216,6 +221,9 @@ def load_global_config() -> dict:
             dm = parser.get("Performance", "default_mode", fallback="balanced").strip().lower()
             if dm in ("fast", "balanced", "max", "competition", "comp"):
                 cfg_out["default_mode"] = normalize_mode_name(dm)
+            bg8 = parser.get("Performance", "balanced_g8_fallback", fallback="off").strip().lower()
+            if bg8 in ("auto", "off", "on"):
+                cfg_out["balanced_g8_fallback"] = bg8
             mcm = parser.get("Performance", "min_chunk_mb", fallback="4").strip()
             if mcm.isdigit() and 1 <= int(mcm) <= 64:
                 cfg_out["min_chunk_mb"] = int(mcm)
@@ -384,6 +392,7 @@ def _detect_hardware_topology() -> tuple[int, int, str]:
         cache_str = f"L1d: {_fmt(l1_per_core)}/core | L2: {_fmt(l2_per_core)}/core | L3: {_fmt(l3_total)}"
 
     return phys_cores, logical, cache_str
+
 def resolve_office_hardware_plan(
     orig_len: int,
     mode: str = "balanced",
@@ -428,7 +437,7 @@ def resolve_office_hardware_plan(
         max_workers = min(60, max_workers)
     max_workers = max(1, max_workers)
 
-    # 1. Determine optimal chunk_size FIRST so context models get enough history
+    # 1. Determine optimal chunk_size FIRST so all 16 cores stay inside L3 cache (max 64 MiB)
     if chunk_size is None:
         min_floor = ini["min_chunk_mb"] * 1024 * 1024
         if orig_len <= 0:
@@ -445,20 +454,22 @@ def resolve_office_hardware_plan(
         else:  # balanced
             bal_floor = max(min_floor, 6 * 1024 * 1024)
             target = orig_len // max_workers
-            c_sz = max(bal_floor, min(16 * 1024 * 1024, target)) if orig_len >= bal_floor else orig_len
+            c_sz = max(bal_floor, min(MAX_SAFE_CHUNK_SIZE, target)) if orig_len >= bal_floor else orig_len
     else:
         c_sz = chunk_size
 
     c_sz = max(1, min(MAX_SAFE_CHUNK_SIZE, c_sz))
 
-    # 2. Never spawn more workers than actual chunks
-    num_chunks = max(1, (orig_len + c_sz - 1) // c_sz) if orig_len > 0 else 1
-    workers = max(1, min(max_workers, num_chunks))
+    # 2. Helper: strict RAM footprint per worker for a given table scale
     def _calc_worker_bytes(scale_val: int) -> int:
         if norm_mode == "fast":
             return 48 * 1024 * 1024 + (2 * c_sz)
+        if norm_mode == "extract":
+            return 64 * 1024 * 1024 + (2 * c_sz)
+        if norm_mode == "balanced":
+            table_mb = {1: 18, 2: 34, 4: 68, 16: 260}.get(scale_val, 68) if HAS_C99_CORE else 0
+            return (128 + table_mb) * 1024 * 1024 + (2 * c_sz)
         if norm_mode in ("max", "competition") and HAS_SHARK_CORE:
-            # G11_SHARK_RESONATOR uses ~135 MB per scale unit (~2.16 GB at Scale 16x)
             table_mb = 96 + (scale_val * 135)
         else:
             table_mb = {1: 18, 2: 34, 4: 68, 16: 260, 32: 520, 64: 1040}.get(scale_val, 68)
@@ -468,10 +479,10 @@ def resolve_office_hardware_plan(
     safe_ram_budget = (avail_ram * 3) // 4
     eff_scale_hint = g8_scale if g8_scale in (1, 2, 4, 16, 32, 64) else ini["g8_scale"]
 
-    if norm_mode == "fast":
+    if norm_mode in ("fast", "extract"):
         sc = 1
     elif eff_scale_hint in (1, 2, 4, 16, 32, 64):
-        sc = eff_scale_hint
+        sc = min(16, eff_scale_hint) if norm_mode == "balanced" else eff_scale_hint
     else:
         if c_sz < 4 * 1024 * 1024:
             allowed_scales = (1,)
@@ -481,10 +492,9 @@ def resolve_office_hardware_plan(
             allowed_scales = (64, 32, 16, 4, 2, 1) if c_sz >= 16 * 1024 * 1024 else (16, 4, 2, 1)
         else:
             allowed_scales = (64, 32, 16, 4, 2, 1)
-
         sc = 1
         for cand_sc in allowed_scales:
-            needed = workers * _calc_worker_bytes(cand_sc)
+            needed = max_workers * _calc_worker_bytes(cand_sc)
             eff_needed = needed if norm_mode in ("max", "competition") else ((needed * 27) // 20)
             if eff_needed <= safe_ram_budget:
                 sc = cand_sc
@@ -494,13 +504,16 @@ def resolve_office_hardware_plan(
     # 4. Final hard RAM safety cap on workers (prevents OOM even with manual scale override)
     per_worker_bytes = _calc_worker_bytes(sc)
     safe_worker_cap = max(1, safe_ram_budget // max(1, per_worker_bytes))
-    workers = max(1, min(workers, safe_worker_cap))
+    workers = max(1, min(max_workers, safe_worker_cap))
+
 
     # 5. G10 requires ~7.4 GB + table + chunk buffer
     g10_required_bytes = (7400 * 1024 * 1024) + per_worker_bytes
     allow_g10 = (norm_mode == "competition") and HAS_COMP_CORE and (avail_ram >= g10_required_bytes)
 
     return workers, c_sz, sc, allow_g10
+
+
 def get_hardware_telemetry(
     workers: int,
     mode: str,
@@ -514,9 +527,11 @@ def get_hardware_telemetry(
     avail_ram, total_ram = _get_ram_stats_bytes()
     phys_cores, logical_threads, cache_str = _detect_hardware_topology()
 
-    base_mb = 48 if norm_mode == "fast" else 96
-    if norm_mode == "fast":
+    base_mb = 48 if norm_mode == "fast" else (64 if norm_mode == "extract" else (128 if norm_mode == "balanced" else 96))
+    if norm_mode in ("fast", "extract"):
         table_mb = 0
+    elif norm_mode == "balanced":
+        table_mb = {1: 18, 2: 34, 4: 68, 16: 260}.get(g8_scale, 68) if HAS_C99_CORE else 0
     elif norm_mode in ("max", "competition") and HAS_SHARK_CORE:
         table_mb = 96 + (g8_scale * 135)
     else:
@@ -571,15 +586,21 @@ def get_hardware_telemetry(
         "cache_line": cache_str,
         "pipeline_line": pipe_str,
     }
+
+
 def is_incompressible_noise(arr: np.ndarray) -> bool:
     """
-    100% pure-integer (Z) 0-order & 1st-order coincidence filter (§ 1) to bypass
-    uniform random/encrypted data via G0_RAW without any float/log2 operations.
+    Pure-integer (Z) 0-order & 1st-order coincidence filter across start, middle,
+    and end windows to bypass uniform random/encrypted data via G0_RAW.
     """
     n = len(arr)
     if n < 1024:
         return False
-    probe = arr[:32768] if n > 32768 else arr
+    if n <= 32768:
+        probe = arr
+    else:
+        step = (n - 8192) // 3
+        probe = np.concatenate((arr[0:8192], arr[step : step + 8192], arr[step * 2 : step * 2 + 8192], arr[-8192:]))
     m = len(probe)
     counts = np.bincount(probe, minlength=256).astype(np.int64)
     coinc0 = int(np.sum(counts * counts))
@@ -658,7 +679,6 @@ def _set_live_gear(active_gear_val, gear_id: int) -> None:
         except Exception:
             pass
 
-
 def compress_single_chunk_mdl(
     chunk: bytes,
     phase_anchor: int,
@@ -667,75 +687,150 @@ def compress_single_chunk_mdl(
     use_vram: bool = False,
     allow_g10: bool = False,
     active_gear_val=None,
+    ledger_out: dict | None = None,
 ) -> tuple[int, bytes]:
-    """Routes chunk across G0..G11 + B1_SHARK_VORTEX using pure-integer split-window analysis."""
+
+
+    """Routes chunk across G0..G11 + B1_SHARK_VORTEX with Work-Ledger duplicate-pass guard."""
     norm_mode = normalize_mode_name(mode)
     _set_live_gear(active_gear_val, 7 if norm_mode == "fast" else 1)
     arr = np.frombuffer(chunk, dtype=np.uint8)
     best_g, best_p = 0, chunk
+    ran_gears = []
+    blocked_passes = 0
+
+    def _finish(g_win: int, p_win: bytes) -> tuple[int, bytes]:
+        if ledger_out is not None:
+            ledger_out["ran"] = ran_gears
+            ledger_out["blocked"] = blocked_passes
+            ledger_out["winner"] = g_win
+            ledger_out["wasted"] = [g for g in ran_gears if g != g_win and g != 0]
+        return g_win, p_win
+
     if is_incompressible_noise(arr):
-        return best_g, best_p
+        if norm_mode != "fast" and len(chunk) >= 256:
+            _set_live_gear(active_gear_val, 12)
+            ran_gears.append(12)
+            try:
+                p12 = g12_ezf2_resonator.encode(chunk)
+                if len(p12) < len(best_p):
+                    return _finish(12, p12)
+            except Exception:
+                pass
+        blocked_passes += 7  # G1..G7 bypassed via noise guard
+        _set_live_gear(active_gear_val, 0)
+        return _finish(best_g, best_p)
 
     sig_type, dom_stride = _classify_split_window(arr)
 
-    # 1. Fast integer baseline (G1..G7) filtered by split-window signature
-    p1 = g1_shark_turbo_zigzag.encode(chunk)
-    if len(p1) < len(best_p):
-        best_g, best_p = 1, p1
+    # 1. Fast C99 Distance & Stride Resonance (G12 first across balanced/max/competition)
+    if norm_mode != "fast" and len(chunk) >= 256:
+        _set_live_gear(active_gear_val, 12)
+        ran_gears.append(12)
+        try:
+            p12 = g12_ezf2_resonator.encode(chunk)
+            if len(p12) < len(best_p):
+                best_g, best_p = 12, p12
+        except Exception:
+            pass
 
-    all_fast = {
-        2: g2_shark_nibble_transpose.encode,
-        3: g3_shark_tetra3d.encode,
-        4: g4_shark_bitplane_pascal.encode,
-        5: g5_shark_mtf_tetra.encode,
-        6: lambda b: g6_shark_wheel8_spiral.encode(b, phase_anchor, 8),
-        7: g7_shark_bwt_context.encode,
-    }
-    if norm_mode == "competition":
-        cand_ids = (2, 3, 4, 5, 6, 7)
-    elif sig_type == "TEXT_MARKUP_TABLE":
-        cand_ids = (7,) if norm_mode == "fast" else (7, 5)
-    elif sig_type == "SPATIAL_BITPLANE":
-        cand_ids = (3, 4, 5)
-    elif sig_type == "STRUCTURED_BINARY":
-        cand_ids = (2, 6) if norm_mode == "fast" else (2, 6, 7)
-    else:  # MIXED_GENERAL
-        cand_ids = (2, 7) if norm_mode == "fast" else (2, 5, 7)
+    # Stamp Check 1: if G12 ran on binary data and could not save > 0.5%, keep G0_RAW
+    if norm_mode != "fast" and len(chunk) >= 65536 and sig_type != "TEXT_MARKUP_TABLE" and (len(best_p) * 1000) > (len(chunk) * 995):
+        blocked_passes += 7
+        _set_live_gear(active_gear_val, 0)
+        return _finish(0, chunk)
 
-    probe = _extract_probe_window(chunk)
-    if len(probe) < len(chunk):
-        win_g, win_fn = None, None
-        win_len = min(len(probe), len(g1_shark_turbo_zigzag.encode(probe)))
-        for g_id in cand_ids:
-            fn = all_fast[g_id]
-            cl = len(fn(probe))
-            if cl < win_len:
-                win_len, win_g, win_fn = cl, g_id, fn
-        if win_fn is not None:
-            full_c = win_fn(chunk)
-            if len(full_c) < len(best_p):
-                best_g, best_p = win_g, full_c
-    else:
-        for g_id in cand_ids:
-            full_c = all_fast[g_id](chunk)
-            if len(full_c) < len(best_p):
-                best_g, best_p = g_id, full_c
+    # Stamp Check 2: in balanced mode, G12 already ran full resonance -> run only ultra-fast G1 fallback, skip G2..G7
+    skip_fast_chain = (norm_mode == "balanced" and best_g in (0, 12))
+    if skip_fast_chain:
+        blocked_passes += 6
+        ran_gears.append(1)
+        p1 = g1_shark_turbo_zigzag.encode(chunk)
+        if len(p1) < len(best_p):
+            best_g, best_p = 1, p1
 
-    # 2. Specialist routing (G8 in balanced/max; heavy G11 reserved for max/competition)
-    can_g8 = (norm_mode != "fast") and (HAS_C99_CORE or len(chunk) <= 262144)
+    # 2. Fast integer baseline (G1..G7) filtered by split-window signature
+    if not skip_fast_chain:
+        ran_gears.append(1)
+        p1 = g1_shark_turbo_zigzag.encode(chunk)
+        if len(p1) < len(best_p):
+            best_g, best_p = 1, p1
+        all_fast = {
+            2: g2_shark_nibble_transpose.encode,
+            3: g3_shark_tetra3d.encode,
+            4: g4_shark_bitplane_pascal.encode,
+            5: g5_shark_mtf_tetra.encode,
+            6: lambda b: g6_shark_wheel8_spiral.encode(b, phase_anchor, 8),
+            7: g7_shark_bwt_context.encode,
+        }
+        if norm_mode == "competition":
+            cand_ids = (2, 3, 4, 5, 6, 7)
+        elif sig_type == "TEXT_MARKUP_TABLE":
+            cand_ids = (7,) if norm_mode == "fast" else (7, 5)
+        elif sig_type == "SPATIAL_BITPLANE":
+            cand_ids = (3, 4, 5)
+        elif sig_type == "STRUCTURED_BINARY":
+            cand_ids = (2, 6) if norm_mode == "fast" else (2, 6, 7)
+        else:  # MIXED_GENERAL
+            cand_ids = (2, 7) if norm_mode == "fast" else (2, 5, 7)
+
+        probe = _extract_probe_window(chunk)
+        if len(probe) < len(chunk):
+            win_g, win_fn = None, None
+            win_len = min(len(probe), len(g1_shark_turbo_zigzag.encode(probe)))
+            for g_id in cand_ids:
+                _set_live_gear(active_gear_val, g_id)
+                fn = all_fast[g_id]
+                cl = len(fn(probe))
+                if cl < win_len:
+                    win_len, win_g, win_fn = cl, g_id, fn
+            if win_fn is not None:
+                _set_live_gear(active_gear_val, win_g)
+                ran_gears.append(win_g)
+                full_c = win_fn(chunk)
+                if len(full_c) < len(best_p):
+                    best_g, best_p = win_g, full_c
+        else:
+            for g_id in cand_ids:
+                _set_live_gear(active_gear_val, g_id)
+                ran_gears.append(g_id)
+                full_c = all_fast[g_id](chunk)
+                if len(full_c) < len(best_p):
+                    best_g, best_p = g_id, full_c
+
+    # 3. Heavy Bit-Level Neural Specialists (G12 acts as full-chunk Scout for C99 G8 in balanced)
+    ini_mdl = load_global_config()
+    bal_fb = ini_mdl.get("balanced_g8_fallback", "off")
+    is_elnd_stream = (os.environ.get("EULNO_DIR_STREAM") == "1") or (len(chunk) >= 5 and chunk[:5] == b"ELND\x02")
+    bal_escalate = (
+        norm_mode == "balanced"
+        and (HAS_C99_CORE or len(chunk) <= 262144)
+        and ((sig_type == "TEXT_MARKUP_TABLE" and not is_elnd_stream) or bal_fb == "on")
+    )
+
+    can_g8 = ((norm_mode in ("max", "competition")) and (HAS_C99_CORE or len(chunk) <= 262144)) or bal_escalate
     can_g11 = (norm_mode in ("max", "competition")) and HAS_SHARK_CORE and (len(chunk) >= 4096)
 
-    g8_eff_scale = min(16, g8_scale) if g8_scale in (1, 2, 4, 16, 32, 64) else 4
+    g8_eff_scale = (min(4, g8_scale) if norm_mode == "balanced" else min(16, g8_scale)) if g8_scale in (1, 2, 4, 16, 32, 64) else 4
     g11_eff_scale = g8_scale if g8_scale in (1, 2, 4, 8, 16, 32, 64) else 16
 
     def _run_g8(buf: bytes, sc_override: int | None = None) -> bytes:
         _set_live_gear(active_gear_val, 8)
-        return g8_shark_pocket_ai.encode(buf, table_scale=(sc_override or g8_eff_scale))
+        ran_gears.append(8)
+        try:
+            return g8_shark_pocket_ai.encode(buf, table_scale=(sc_override or g8_eff_scale))
+        except Exception:
+            return buf
 
     def _run_g11(buf: bytes, sc_override: int | None = None) -> bytes:
         _set_live_gear(active_gear_val, 11)
+        ran_gears.append(11)
         os.environ["EULNO_SHARK_QUIET"] = "1"
-        return g11_shark_resonator.encode(buf, table_scale=(sc_override or g11_eff_scale), stride=dom_stride)
+        try:
+            return g11_shark_resonator.encode(buf, table_scale=(sc_override or g11_eff_scale), stride=dom_stride)
+        except Exception:
+            return buf
+
 
     if can_g8 and can_g11:
         if norm_mode == "max":
@@ -788,6 +883,7 @@ def compress_single_chunk_mdl(
     ):
         try:
             _set_live_gear(active_gear_val, 13)
+            ran_gears.append(13)
             p13 = b1_shark_vortex.encode(chunk)
             if len(p13) < len(best_p):
                 best_g, best_p = 13, p13
@@ -795,16 +891,26 @@ def compress_single_chunk_mdl(
             pass
 
     if allow_g10 and HAS_COMP_CORE:
-        p10 = g10_shark_log_depth.encode(chunk)
-        if len(p10) < len(best_p):
-            best_g, best_p = 10, p10
+        try:
+            _set_live_gear(active_gear_val, 10)
+            ran_gears.append(10)
+            p10 = g10_shark_log_depth.encode(chunk)
+            if len(p10) < len(best_p):
+                best_g, best_p = 10, p10
+        except Exception:
+            pass
 
     if use_vram and HAS_VRAM_G9 and len(chunk) >= MIN_G9_BYTES and ((len(best_p) * 20) > (len(chunk) * 11)):
-        p9 = g9_shark_vram_caravan.encode(chunk)
-        if len(p9) < len(best_p):
-            best_g, best_p = 9, p9
+        try:
+            _set_live_gear(active_gear_val, 9)
+            ran_gears.append(9)
+            p9 = g9_shark_vram_caravan.encode(chunk)
+            if len(p9) < len(best_p):
+                best_g, best_p = 9, p9
+        except Exception:
+            pass
 
-    return best_g, best_p
+    return _finish(best_g, best_p)
 
 
 def _derive_aead_key(password: str, salt16: bytes) -> bytes:
@@ -865,20 +971,18 @@ def _terminate_pool_workers(pool: ProcessPoolExecutor) -> None:
 
 _WORKER_LIVE_GEAR = None
 
-
 def _init_worker_status(shared_gear_val) -> None:
     global _WORKER_LIVE_GEAR
     _WORKER_LIVE_GEAR = shared_gear_val
 
-
-def _worker_encode_chunk(task: tuple) -> tuple[int, int, int, bytes]:
+def _worker_encode_chunk(task: tuple) -> tuple[int, int, int, bytes, dict]:
     idx, chunk, phase_anchor, mode, g8_scale, prio_mode = task
     _apply_worker_priority(prio_mode)
+    ledger = {}
     g_id, comp = compress_single_chunk_mdl(
-        chunk, phase_anchor, mode, g8_scale, False, False, active_gear_val=_WORKER_LIVE_GEAR
+        chunk, phase_anchor, mode, g8_scale, False, False, active_gear_val=_WORKER_LIVE_GEAR, ledger_out=ledger
     )
-    return idx, g_id, len(chunk), comp
-
+    return idx, g_id, len(chunk), comp, ledger
 
 def _worker_decode_chunk(task: tuple) -> tuple[int, int, bytes]:
     idx, g_id, payload, expected_len, phase_anchor, prio_mode = task
@@ -901,7 +1005,9 @@ def compress_file_stream(
     g8_scale: int | None = None,
     cancel_event=None,
     active_gear_val=None,
+    chunk_plan: list[int] | None = None,
 ) -> dict:
+
 
 
     """Compresses stream into RFC-compliant 88/152B ELP8 container with strict O(1)-RAM multi-core."""
@@ -932,7 +1038,13 @@ def compress_file_stream(
     if password:
         flags |= FLAG_ENCRYPTED
 
-    num_chunks = (orig_len + c_sz - 1) // c_sz if orig_len > 0 else 0
+    use_plan = (
+        chunk_plan is not None
+        and len(chunk_plan) > 0
+        and sum(chunk_plan) == orig_len
+        and all(1 <= s <= MAX_SAFE_CHUNK_SIZE for s in chunk_plan)
+    )
+    num_chunks = len(chunk_plan) if use_plan else ((orig_len + c_sz - 1) // c_sz if orig_len > 0 else 0)
     if progress_cb is not None and num_chunks > 0:
         init_gear = "G8_POCKET_AI_V63" if norm_mode != "fast" else "G7_BWT_CONTEXT"
         progress_cb(0, num_chunks, 0, orig_len, init_gear)
@@ -965,10 +1077,18 @@ def compress_file_stream(
         out_stream.write(count_frame)
     s0 = compute_s0_sector(anchor_hash, 8)
     used_modes = {}
+    ledger_stats = {"blocked": 0, "wasted": 0, "ran_total": 0}
+    done_chunks = 0
     done_bytes = 0
 
-    def _emit_chunk(idx: int, g_id: int, c_orig: int, comp: bytes) -> None:
-        nonlocal done_bytes
+    def _report_done(c_orig: int, g_name: str) -> None:
+        nonlocal done_chunks, done_bytes
+        done_chunks += 1
+        done_bytes += c_orig
+        if progress_cb is not None:
+            progress_cb(done_chunks, num_chunks, done_bytes, orig_len, g_name)
+
+    def _emit_chunk(idx: int, g_id: int, c_orig: int, comp: bytes, report: bool = True) -> None:
         g_name = GANG_NAMES.get(g_id, f"G{g_id}")
         used_modes[g_name] = used_modes.get(g_name, 0) + 1
         frame = struct.pack(">BII", g_id, c_orig, len(comp)) + comp
@@ -978,19 +1098,23 @@ def compress_file_stream(
             out_stream.write(struct.pack(">I", len(ct)) + ct)
         else:
             out_stream.write(frame)
-        done_bytes += c_orig
-        if progress_cb is not None:
-            progress_cb(idx + 1, num_chunks, done_bytes, orig_len, g_name)
-
+        if report:
+            _report_done(c_orig, g_name)
     if workers <= 1 or num_chunks <= 1 or allow_g10:
         for idx in range(num_chunks):
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("Operation cancelled by user.")
-            chunk = in_stream.read(c_sz)
+            read_sz = chunk_plan[idx] if use_plan else c_sz
+            chunk = in_stream.read(read_sz)
+            c_led = {}
             g_id, comp = compress_single_chunk_mdl(
-                chunk, (s0 + idx) % 8, norm_mode, resolved_sc, use_vram, allow_g10, active_gear_val=active_gear_val
+                chunk, (s0 + idx) % 8, norm_mode, resolved_sc, use_vram, allow_g10,
+                active_gear_val=active_gear_val, ledger_out=c_led
             )
-            _emit_chunk(idx, g_id, len(chunk), comp)
+            ledger_stats["blocked"] += c_led.get("blocked", 0)
+            ledger_stats["wasted"] += len(c_led.get("wasted", []))
+            ledger_stats["ran_total"] += len(c_led.get("ran", []))
+            _emit_chunk(idx, g_id, len(chunk), comp, report=True)
     else:
         max_in_flight = workers + 2
         next_submit = next_write = 0
@@ -998,14 +1122,14 @@ def compress_file_stream(
         prio_mode = ini_cfg.get("worker_priority", "normal")
         pool = ProcessPoolExecutor(max_workers=workers, initializer=_init_worker_status, initargs=(active_gear_val,))
 
-
         try:
             while next_write < num_chunks:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Operation cancelled by user.")
                 # Strict O(1) RAM backpressure: cap total (in_flight + ready) buffers (§ 4)
                 while next_submit < num_chunks and (len(in_flight) + len(ready)) < max_in_flight:
-                    chunk = in_stream.read(c_sz)
+                    read_sz = chunk_plan[next_submit] if use_plan else c_sz
+                    chunk = in_stream.read(read_sz)
                     fut = pool.submit(
                         _worker_encode_chunk,
                         (next_submit, chunk, (s0 + next_submit) % 8, norm_mode, resolved_sc, prio_mode),
@@ -1017,15 +1141,20 @@ def compress_file_stream(
                     continue
                 for df in done_futs:
                     r_idx, r_chunk = in_flight.pop(df)
-                    _, g_id, c_orig, comp = df.result()
+                    _, g_id, c_orig, comp, c_led = df.result()
+                    ledger_stats["blocked"] += c_led.get("blocked", 0)
+                    ledger_stats["wasted"] += len(c_led.get("wasted", []))
+                    ledger_stats["ran_total"] += len(c_led.get("ran", []))
                     if use_vram and HAS_VRAM_G9 and len(r_chunk) >= MIN_G9_BYTES and ((len(comp) * 20) > (c_orig * 11)):
+                        _set_live_gear(active_gear_val, 9)
                         p9 = g9_shark_vram_caravan.encode(r_chunk)
                         if len(p9) < len(comp):
                             g_id, comp = 9, p9
                     ready[r_idx] = (g_id, c_orig, comp)
+                    _report_done(c_orig, GANG_NAMES.get(g_id, f"G{g_id}"))
                 while next_write in ready:
                     g_id, c_orig, comp = ready.pop(next_write)
-                    _emit_chunk(next_write, g_id, c_orig, comp)
+                    _emit_chunk(next_write, g_id, c_orig, comp, report=False)
                     next_write += 1
         except BaseException:
             _terminate_pool_workers(pool)
@@ -1052,7 +1181,9 @@ def compress_file_stream(
         "hmac": bool(auth_key),
         "hdr_bytes": 152 if auth_key else 88,
         "telemetry": hw_tel,
+        "ledger": ledger_stats,
     }
+
 def _read_exact_stream(stream, size: int) -> bytes:
     buf = stream.read(size)
     if len(buf) != size:
@@ -1062,7 +1193,7 @@ def _read_exact_stream(stream, size: int) -> bytes:
 
 def _pull_encrypted_frame(in_stream, dec_state, aad: bytes | None, expected_tag: int) -> bytes:
     (enc_len,) = struct.unpack(">I", _read_exact_stream(in_stream, 4))
-    if enc_len < crypto_secretstream_xchacha20poly1305_ABYTES or enc_len > MAX_SAFE_CHUNK_SIZE + 262144:
+    if enc_len < crypto_secretstream_xchacha20poly1305_ABYTES or enc_len > (256 * 1024 * 1024) + 262144:
         raise ValueError("Encrypted ELP8 frame size out of safe bounds.")
     ct = _read_exact_stream(in_stream, enc_len)
     plain, tag = crypto_secretstream_xchacha20poly1305_pull(dec_state, ct, aad)
@@ -1155,7 +1286,8 @@ def decompress_file_stream(
         if sys.platform == "win32":
             max_w = min(60, max_w)
         est_chunk = max(4 * 1024 * 1024, orig_len // max(1, num_chunks)) if num_chunks > 0 else DEFAULT_CHUNK_SIZE
-        per_thread_b = max(32 * 1024 * 1024, 3 * est_chunk)
+        table_guard_b = (1700 * 1024 * 1024) if est_chunk >= (16 * 1024 * 1024) else (256 * 1024 * 1024)
+        per_thread_b = max(32 * 1024 * 1024, (3 * est_chunk) + table_guard_b)
         ram_cap_w = max(1, ((avail_b * 3) // 4) // per_thread_b)
         workers = max(1, min(max_w, num_chunks, ram_cap_w))
 
@@ -1173,11 +1305,13 @@ def decompress_file_stream(
             if len(frame) < 9:
                 raise ValueError("Truncated decrypted chunk frame.")
             g_id, c_orig, c_comp = struct.unpack(">BII", frame[:9])
-            if c_orig == 0 or c_orig > MAX_SAFE_CHUNK_SIZE or 9 + c_comp != len(frame):
+            max_f = (256 * 1024 * 1024) if g_id == 12 else MAX_SAFE_CHUNK_SIZE
+            if c_orig == 0 or c_orig > max_f or 9 + c_comp != len(frame):
                 raise ValueError("Invalid decrypted chunk frame dimensions.")
             return g_id, c_orig, frame[9:]
         g_id, c_orig, c_comp = struct.unpack(">BII", _read_exact_stream(in_stream, 9))
-        if c_orig == 0 or c_orig > MAX_SAFE_CHUNK_SIZE or c_comp > MAX_SAFE_CHUNK_SIZE + 262144:
+        max_f = (256 * 1024 * 1024) if g_id == 12 else MAX_SAFE_CHUNK_SIZE
+        if c_orig == 0 or c_orig > max_f or c_comp > max_f + 262144:
             raise ValueError("Chunk frame bounds exceeded.")
         return g_id, c_orig, _read_exact_stream(in_stream, c_comp)
 
