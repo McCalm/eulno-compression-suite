@@ -1,10 +1,11 @@
+
 # Contributing & Contributor License Agreement (CLA)
 
-Thank you for your interest in **EULNO (`.elp8`)**!
+Thank you for your interest in **enshark (`.elp8` · Codename: EULNO)**!
 
-Because EULNO is maintained under a **Dual-Licensing Model** (**GNU Affero General Public License v3.0 (GNU AGPLv3)** for open-source use and a **Commercial Enterprise License** for proprietary/closed-source integration), all external contributions are governed by the terms below.
+Because **enshark** (*Codename: EULNO*) is maintained under a **Dual-Licensing Model** (**GNU Affero General Public License v3.0 (GNU AGPLv3)** for open-source use and a **Commercial Enterprise License** for proprietary/closed-source integration), all external contributions are governed by the terms below.
 
-> **Note:** By default, EULNO is developed as a self-contained reference architecture and does not actively solicit external code changes. Unsolicited Pull Requests may be declined without review.
+> **Note:** By default, **enshark** is developed as a self-contained reference architecture and does not actively solicit external code changes. Unsolicited Pull Requests may be declined without review.
 
 ---
 
