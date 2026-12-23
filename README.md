@@ -43,7 +43,7 @@ tags:
   <img src="enshark_square.png" alt="enshark — Codename: EULNO" width="180">
 </p>
 
-# enshark (`.elp8`) — Lossless File Archiver & Deterministic Compression Engine (`v2.1.0-beta` · Codename: `EULNO`)
+# Release v2.1.0-beta: enshark — Smart AI-powered lossless file archiver & compressor (.elp8)
 
 **Quick Links:** [🌐 Project Website (eulno.org)](https://eulno.org) · [🔑 Official `SBW1` Fingerprints](SBW1_OFFICIAL_FINGERPRINTS.md) · [🧠 AI Brain Spec (EN)](docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md) · [🧠 KI-Gehirn Spezifikation (DE)](docs/manual/ENSHARK_SPEC_AI_BRAIN_DE.md) · [📖 User Guide (EN)](docs/manual/ENSHARK_FUNCTIONAL_REFERENCE_EN.md) · [📖 Funktionsreferenz (DE)](docs/manual/ENSHARK_FUNKTIONSREFERENZ_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
