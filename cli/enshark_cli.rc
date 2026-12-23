@@ -1,0 +1,15 @@
+/* ==============================================================================
+ * FILE:         cli/enshark_cli.rc
+ * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
+ * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
+ * CODENAME:     EULNO
+ * PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+ * MODULE:       Win32 Executable Icon & Version Resource Script
+ * VERSION:      v0.1.0
+ * DATE:         2026-12-19 20:56
+ *
+ * DESCRIPTION:  Embeds the official eulno_shark.ico application icon and Win32
+ *               version metadata directly into enshark_cli.exe.
+ * ============================================================================== */
+
+1 ICON "eulno_shark.ico"
