@@ -4,9 +4,9 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
-# MODULE:       Official CLI Entry-Point, ENSH v1 Stream Bundler & 6-Stage Self-Test
+# MODULE:       CLI Pack/Extract Orchestrator, ENSH v1 Bundler & Self-Test Suite
 # VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 05:25
+# DATE:         2026-12-25 21:20
 #
 # DESCRIPTION:  Official CLI entry-point for enshark (.elp8). Implements the canonical
 #               flags (-c, -x, -o, -m, -e, -f, -u, -bi, --self-test, --key-file),
@@ -526,21 +526,26 @@ def extract_directory_ensh(in_stream, out_dir: str, progress_cb=None, cancel_eve
                 if len(ezip_blob) != stored_sz:
                     raise SharkUserError(f"Truncated EZIP payload for {rel_p}.")
                 raw_zip = restore_zip_container(ezip_blob)
+                del ezip_blob
                 if len(raw_zip) != f_sz:
                     raise SharkUserError(f"EZIP restored length mismatch for {rel_p}.")
                 out_f.write(raw_zip)
+                del raw_zip
             elif f_sz > 0 and filt_flag == ENSH_FILT_TRANSFORM:
                 raw_buf = bytearray(in_stream.read(f_sz))
                 if len(raw_buf) != f_sz:
                     raise SharkUserError(f"Truncated filtered payload for {rel_p}.")
                 mv = memoryview(raw_buf)
-                if raw_buf[:2] == b"MZ":
-                    transform_pe_e8e9_inplace(mv, encode=False, file_label=rel_p)
-                elif raw_buf[:4] == b"RIFF" and len(raw_buf) >= 36 and raw_buf[8:12] == b"WAVE":
-                    ch = struct.unpack_from("<H", raw_buf, 22)[0]
-                    _apply_wav_pcm16_d2_inplace(mv, ch if ch in (1, 2) else 1, encode=False)
-                out_f.write(mv)
-                mv.release()
+                try:
+                    if raw_buf[:2] == b"MZ":
+                        transform_pe_e8e9_inplace(mv, encode=False, file_label=rel_p)
+                    elif raw_buf[:4] == b"RIFF" and len(raw_buf) >= 36 and raw_buf[8:12] == b"WAVE":
+                        ch = struct.unpack_from("<H", raw_buf, 22)[0]
+                        _apply_wav_pcm16_d2_inplace(mv, ch if ch in (1, 2) else 1, encode=False)
+                    out_f.write(mv)
+                finally:
+                    mv.release()
+                    del mv, raw_buf
             else:
                 rem = f_sz
                 while rem > 0:
@@ -549,6 +554,8 @@ def extract_directory_ensh(in_stream, out_dir: str, progress_cb=None, cancel_eve
                         raise SharkUserError(f"Truncated payload for {rel_p}.")
                     out_f.write(blk)
                     rem -= len(blk)
+                    del blk
+
         restored_files.append(dst_f)
         if progress_cb is not None and (idx % 8 == 0 or idx == num_entries - 1):
             progress_cb(idx + 1, num_entries, 0, 0, "Restore Files", rel_p)
@@ -585,9 +592,11 @@ def run_self_test() -> bool:
     """Built-in 6-Stage RFC, Vault C99, Pyramid AI, ENSH v1 & Brain Seal Self-Test."""
     workers, _, sc, _ = resolve_office_hardware_plan(0, "balanced", False)
     tel = get_hardware_telemetry(workers, "balanced", sc, False, False)
+    from shark_ai_brain import _CACHED_BRAIN_SHA512
+    from shark_config import OFFICIAL_SBW2_BRAIN_SHA512
+
     use_bin_flag = ("--use-binary" in sys.argv) or ("-u" in sys.argv)
     brain_obj = get_autonomous_pyramid_brain(allow_custom=use_bin_flag)
-    b_status = f"SBW2 v4 ({brain_obj.sample_count} samples)" if brain_obj is not None else "Cold-Start Integer Mode"
 
     k_parts = []
     if NATIVE_MATH_LIBRARY is not None:
@@ -598,11 +607,8 @@ def run_self_test() -> bool:
         k_parts.append("Vault AEAD")
     if HAS_PREINFLATE_C99:
         k_parts.append("EZIP")
-
     kernel_str = " | ".join(k_parts) if k_parts else "Unavailable"
     if brain_obj is not None:
-        from shark_config import OFFICIAL_SBW2_BRAIN_SHA512
-        from shark_ai_brain import _CACHED_BRAIN_SHA512
         tag_s = "OFFICIAL" if (OFFICIAL_SBW2_BRAIN_SHA512 and _CACHED_BRAIN_SHA512 == OFFICIAL_SBW2_BRAIN_SHA512.strip().lower()) else "CUSTOM -u"
         ai_str = f"SBW2 v4 | FP={ARCHITECTURE_FINGERPRINT_16} | {brain_obj.sample_count:,} Samples [{tag_s}]"
     else:
@@ -735,7 +741,7 @@ def run_self_test() -> bool:
         active_b = brain_obj if brain_obj is not None else TetrahedronPyramidBrain()
         top_act, _, conf_pm = active_b.predict_pyramid_action(s36_probe, mode="balanced")
         assert 0 <= top_act.action_index < active_b.num_actions and 0 <= conf_pm <= 1000
-        iq_rep = evaluate_sbw2_iq_bench_v1(active_b)
+        iq_rep = evaluate_sbw2_iq_bench_v1(active_b, _CACHED_BRAIN_SHA512 if brain_obj is not None else "")
         assert iq_rep["symmetry_ok"] is True
         print(render_cli_line("PHASE_SELFTEST", 5, ARCHITECTURE_FINGERPRINT_16, iq_rep["iq"]))
         print(render_cli_line("PHASE_HEADER", 0))
@@ -854,6 +860,7 @@ def _run_compress_cli(args, ini_cfg: dict, norm_mode: str, auth_key: bytes | Non
                     single_core=bool(args.single_core), progress_cb=ticker.update, mode=norm_mode, g8_scale=sc,
                     cancel_event=cancel_evt, active_gear_val=live_core, chunk_plan=plan_sizes, chunk_labels=plan_labels,
                     log_dir=prog_root if args.extra_debug else None, gt_manifest_path=gt_manifest_path,
+                    allow_custom_brain=bool(args.use_binary),
                 )
                 comp_sz = out_f.tell()
         finally:
@@ -1027,6 +1034,12 @@ def main() -> None:
     elif args.x_in:
         _run_extract_cli(args, auth_key)
 
+if __name__ != "__main__":
+    try:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except Exception:
+        pass
+
 if __name__ == "__main__":
     mp.freeze_support()
     user_debug = "--debug" in sys.argv
@@ -1037,8 +1050,15 @@ if __name__ == "__main__":
         sys.stderr.flush()
         os._exit(0)
     except KeyboardInterrupt:
-        print("\n[enshark] Operation aborted by user (Ctrl+C).")
-        sys.exit(130)
+        for _child in mp.active_children():
+            try:
+                _child.terminate()
+            except Exception:
+                pass
+        print("\n\n[enshark] Operation aborted by user (Ctrl+C).")
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(130)
     except FileExistsError as exists_err:
         print(f"\n[enshark] Notice: Target already exists -> {exists_err}\n        Use --force (-f) to overwrite the existing target.")
         sys.exit(1)

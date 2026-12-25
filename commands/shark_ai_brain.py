@@ -6,7 +6,7 @@
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       Autonomous 3D-Tetrahedron Pyramid AI Brain, SBW2-IQ & 23 Operators
 # VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 06:28
+# DATE:         2026-12-25 21:20
 #
 # DESCRIPTION:  100% self-contained pure-integer (Z) production AI core (0 float,
 #               0 squares, 0 cubes, 0 imports from forge/). Extracts 36 pure-integer
@@ -14,6 +14,7 @@
 #               via dll/shark_math.dll in 32-KiB L1-blocked passes, enforces models/
 #               governance (-u flag), computes SBW2-IQ-BENCH-V1, and drives COL_01..COL_06.
 # ==============================================================================
+
 
 from __future__ import annotations
 
@@ -388,6 +389,7 @@ class TetrahedronPyramidBrain:
 
         ranked: list[PyramidActionChoice] = []
         limit_a = min(self.num_actions, PYRAMID_ACTION_COUNT)
+        lat_div = 1000 if norm_m == "fast" else 10000
         for a in range(1, limit_a):
             core_cls, col_id, ops, t_scale = PYRAMID_ACTION_CATALOG[a]
             if norm_m == "fast" and col_id == COL_01_TEXT_RANS_CTX_1D_RW22_REF_06_01_01 and t_scale == 64:
@@ -401,9 +403,10 @@ class TetrahedronPyramidBrain:
                 continue
             enc_us = max(1, (out_neu[b + 1] + out_pos[b + 1]) >> 1)
             dec_us = max(1, (out_neu[b + 2] + out_pos[b + 2]) >> 1)
-            util = fused_sv * 1000 - w_enc * (enc_us // 1000) - w_dec * (dec_us // 1000)
+            util = fused_sv * 1000 - w_enc * (enc_us // lat_div) - w_dec * (dec_us // lat_div)
             if util > 0:
                 ranked.append(PyramidActionChoice(a, core_cls, col_id, ops, t_scale, int(util), enc_us, dec_us))
+
         if not ranked:
             bypass = PyramidActionChoice(0, 0, COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01, (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,), 0, 0, 10, 10)
             return bypass, [bypass], 900
@@ -707,105 +710,100 @@ def compress_chunk_autonomous_v2(
     dict_buf: bytes | None = None,
     ledger_out: dict | None = None,
     baton_in: tuple[int, int, int, int] = (0, 0, 500, 0),
+    allow_custom_brain: bool = False,
 ) -> tuple[int, bytes]:
     n = len(chunk)
     if n == 0:
         return 0, b""
     norm_mode = normalize_mode_name(mode)
     dict_ov_pm = 1000 if (dict_buf and len(dict_buf) >= 65536) else 0
-    brain = get_autonomous_pyramid_brain()
+    brain = get_autonomous_pyramid_brain(allow_custom=bool(allow_custom_brain))
+    budget = get_mode_autonomy_budget(norm_mode)
+    max_steps = min(SBW2_MAX_PIPELINE_DEPTH, max(1, int(budget["max_depth"])))
+
     best_core = 0
-    best_blob = chunk
+    best_blob = _pack_sp20_frame(COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01, (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,), chunk)
     best_ops: tuple[int, ...] = (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,)
     best_col = COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01
     conf = 0
     d0_s36: tuple[int, ...] | None = None
 
     if brain is not None:
-        cur_stream = chunk
+        la_base = chunk[: min(n, SBW2_LOOKAHEAD_WINDOW_BYTES)]
+        d0_s36 = extract_unified_geometry_physics_sensors_36(
+            chunk, sequence_memory_4=baton_in, pipeline_depth=0, dictionary_overlap_permille=dict_ov_pm,
+        )
+        top, top_k, conf = brain.predict_pyramid_action(d0_s36, mode=norm_mode)
+        chosen: PyramidActionChoice | None = top
+
+        if norm_mode != "fast" and len(top_k) > 1:
+            seen_families: set[tuple[int, int]] = set()
+            family_cands: list[PyramidActionChoice] = []
+            max_fams = 3 if norm_mode == "balanced" else 7
+            for cand in top_k:
+                if cand.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
+                    continue
+                fam = (cand.collector_id, cand.table_scale)
+                if fam not in seen_families:
+                    seen_families.add(fam)
+                    family_cands.append(cand)
+                    if len(family_cands) >= max_fams:
+                        break
+            best_fam = chosen
+            best_fam_bytes = len(la_base) + 12
+            for cand in family_cands:
+                c_sc = cand.table_scale if cand.table_scale > 0 else rans_scale
+                c_cmp = _encode_any_collector(cand.collector_id, la_base, c_sc, None)
+                c_tot = (len(c_cmp) + 12) if c_cmp is not None else (len(la_base) + 12)
+                if norm_mode == "balanced" and cand.collector_id == COL_02_BINARY_PYRLZ_1D_RW22_REF_06_02_01:
+                    eff_tot = c_tot - (len(la_base) // 50)
+                else:
+                    eff_tot = c_tot
+                if eff_tot < best_fam_bytes:
+                    best_fam_bytes = eff_tot
+                    best_fam = cand
+            if best_fam is not None:
+                chosen = best_fam
+
         op_chain: list[int] = []
-        seq_mem = baton_in
-        chosen: PyramidActionChoice | None = None
-        
-        seen_states: set[bytes] = {hashlib.sha512(chunk).digest()}
-        prev_la_bytes = min(n, SBW2_LOOKAHEAD_WINDOW_BYTES) + 12
-        budget = get_mode_autonomy_budget(norm_mode)
-        max_steps = min(SBW2_MAX_PIPELINE_DEPTH, max(1, int(budget["max_depth"])))
-
-        for depth in range(max_steps):
-            s36 = extract_unified_geometry_physics_sensors_36(
-                cur_stream, sequence_memory_4=seq_mem, pipeline_depth=depth, dictionary_overlap_permille=dict_ov_pm,
-            )
-            if depth == 0:
-                d0_s36 = s36
-            top, top_k, step_conf = brain.predict_pyramid_action(s36, mode=norm_mode)
-            if depth == 0 and norm_mode != "fast" and len(top_k) > 1:
-                la_sz = 16384 if norm_mode == "balanced" else SBW2_LOOKAHEAD_WINDOW_BYTES
-                la_src = cur_stream[: min(len(cur_stream), la_sz)]
-                k_lim = 2 if norm_mode == "balanced" else 3
-                diverse_cands: list[PyramidActionChoice] = []
-                seen_cols: set[int] = set()
-                for cand_k in top_k:
-                    if cand_k.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
-                        continue
-                    if cand_k.collector_id not in seen_cols:
-                        seen_cols.add(cand_k.collector_id)
-                        diverse_cands.append(cand_k)
-                        if len(diverse_cands) >= k_lim:
-                            break
-                best_k = top
-                best_k_bytes = len(la_src) + 12
-                for cand_k in diverse_cands:
-                    c_op = cand_k.operators[0]
-                    c_strm = la_src if c_op == OP_00_RAW_IDENT_0D_RW00_REF_01_01_01 else apply_operator_pipeline_forward(la_src, (c_op,))
-                    c_sc = cand_k.table_scale if cand_k.table_scale > 0 else rans_scale
-                    c_cmp = _encode_any_collector(cand_k.collector_id, c_strm, c_sc, None)
-                    c_tot = (len(c_cmp) + 12) if c_cmp is not None else (len(la_src) + 12)
-                    if c_tot < best_k_bytes:
-                        best_k_bytes = c_tot
-                        best_k = cand_k
-                top = best_k
-            if depth == 0:
-                chosen = top
-                conf = step_conf
-
-            if top.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
-                break
-            op_id = top.operators[0]
-            if op_id == OP_00_RAW_IDENT_0D_RW00_REF_01_01_01:
-                if depth == 0:
-                    chosen = top
-                break
-
-            cand_stream = apply_operator_pipeline_forward(cur_stream, (op_id,))
-            state_sha = hashlib.sha512(cand_stream).digest()
-            if state_sha in seen_states:
-                break
-
-            la_win = cand_stream[: min(len(cand_stream), SBW2_LOOKAHEAD_WINDOW_BYTES)]
-            la_scale = top.table_scale if top.table_scale > 0 else rans_scale
-            la_comp = _encode_any_collector(top.collector_id, la_win, la_scale, None)
-            la_tot = (len(la_comp) + 12) if la_comp is not None else (len(la_win) + 12)
-            min_step_gain = 1 if depth == 0 else max(1, int(budget["min_step_gain_bytes"]))
-            if la_tot > prev_la_bytes - min_step_gain:
-
-                if depth == 0 and len(top_k) > 1 and top_k[1].collector_id != COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
-                    chosen = PyramidActionChoice(
-                        top_k[1].action_index, top_k[1].core_class_id, top_k[1].collector_id,
-                        (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,), top_k[1].table_scale, top_k[1].score,
-                    )
-                break
-
-            seen_states.add(state_sha)
-            cur_stream = cand_stream
-            prev_la_bytes = la_tot
-            op_chain.append(op_id)
-            chosen = top
-            conf = step_conf
-            seq_mem = (s36[1], s36[2], step_conf, (op_id * 1000) // OPERATOR_COUNT)
-
         if chosen is not None and chosen.collector_id != COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
+            la_cur = la_base
+            la_scale = chosen.table_scale if chosen.table_scale > 0 else rans_scale
+            id_comp = _encode_any_collector(chosen.collector_id, la_cur, la_scale, None)
+            prev_la_bytes = (len(id_comp) + 12) if id_comp is not None else (len(la_cur) + 12)
+            seq_mem = baton_in
+            seen_la_states: set[bytes] = {hashlib.sha512(la_cur).digest()}
+            min_step_gain = max(1, int(budget["min_step_gain_bytes"]))
+
+            for depth in range(max_steps):
+                s36 = d0_s36 if depth == 0 else extract_unified_geometry_physics_sensors_36(
+                    la_cur, sequence_memory_4=seq_mem, pipeline_depth=depth, dictionary_overlap_permille=dict_ov_pm,
+                )
+                step_top, _, step_conf = (top, top_k, conf) if depth == 0 else brain.predict_pyramid_action(s36, mode=norm_mode)
+                if step_top.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
+                    break
+                op_id = step_top.operators[0]
+                if op_id == OP_00_RAW_IDENT_0D_RW00_REF_01_01_01:
+                    break
+
+                cand_la = apply_operator_pipeline_forward(la_cur, (op_id,))
+                la_sha = hashlib.sha512(cand_la).digest()
+                if la_sha in seen_la_states:
+                    break
+
+                la_comp = _encode_any_collector(chosen.collector_id, cand_la, la_scale, None)
+                la_tot = (len(la_comp) + 12) if la_comp is not None else (len(cand_la) + 12)
+                if la_tot > prev_la_bytes - min_step_gain:
+                    break
+
+                seen_la_states.add(la_sha)
+                la_cur = cand_la
+                prev_la_bytes = la_tot
+                op_chain.append(op_id)
+                seq_mem = (s36[1], s36[2], step_conf, (op_id * 1000) // OPERATOR_COUNT)
+
             final_ops = tuple(op_chain) if op_chain else (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,)
+            cur_stream = apply_operator_pipeline_forward(chunk, final_ops) if op_chain else chunk
             scale = chosen.table_scale if chosen.table_scale > 0 else rans_scale
             comp = _encode_any_collector(chosen.collector_id, cur_stream, scale, dict_buf)
             if comp is not None:
@@ -815,6 +813,7 @@ def compress_chunk_autonomous_v2(
                     best_blob = framed
                     best_ops = final_ops
                     best_col = chosen.collector_id
+
     else:
         comp = _encode_collector_pyrlz_col02(chunk, dict_buf)
         if comp is not None:
@@ -852,9 +851,11 @@ def decompress_chunk_autonomous_v2(core_id: int, comp_data: bytes, orig_len: int
     if orig_len == 0:
         return b""
     if core_id == 0:
-        if len(comp_data) != orig_len:
-            raise SharkUserError("RAW_ENTROPY chunk length mismatch.")
-        return comp_data
+        if len(comp_data) == orig_len:
+            return comp_data
+        if len(comp_data) == orig_len + 7 and comp_data[:7] == b"SP20\x01\x00\x00":
+            return comp_data[7:]
+        raise SharkUserError("RAW_ENTROPY chunk length mismatch.")
     if len(comp_data) < 6 or comp_data[:4] != b"SP20":
         raise SharkUserError("Corrupted SP20 autonomous chunk header.")
     n_ops, col_id = comp_data[4], comp_data[5]

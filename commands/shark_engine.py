@@ -6,7 +6,7 @@
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       v2.1.0 ELP8 Core Engine (RFC-88/152B Container & Autonomous Pyramid AI)
 # VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 08:55
+# DATE:         2026-12-25 21:20
 #
 # DESCRIPTION:  Implements the RFC draft-heilos-enshark-elp8-00 Big-Endian container
 #               (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD vault
@@ -309,6 +309,7 @@ def _init_worker_v2(pool_handle: tuple | None) -> None:
 def _worker_encode_v2(
     chunk: bytes, mode: str, rans_scale: int, shm_ref: tuple[str, int] | bytes | None,
     baton_in: tuple[int, int, int, int] = (0, 0, 500, 0),
+    allow_custom_brain: bool = False,
 ) -> tuple[int, bytes, dict]:
     from multiprocessing.shared_memory import SharedMemory
     dict_buf: bytes | None = None
@@ -327,11 +328,13 @@ def _worker_encode_v2(
         ledger: dict = {}
         core_id, comp = compress_chunk_autonomous_v2(
             chunk, mode=mode, rans_scale=rans_scale, dict_buf=dict_buf, ledger_out=ledger, baton_in=baton_in,
+            allow_custom_brain=allow_custom_brain,
         )
         return core_id, comp, ledger
     finally:
         if _WORKER_POOL_V2 is not None and ticket > 0:
             _WORKER_POOL_V2.release(1, ticket)
+
 
 def compress_file_stream(
     in_stream, out_stream, orig_len: int, anchor_hash: bytes, chunk_size: int | None = None,
@@ -341,6 +344,7 @@ def compress_file_stream(
     chunk_labels: list[str] | None = None, b2_dedup_permille: int = 0,
     chunk_hints: list[str] | None = None, master_plan=None,
     log_dir: str | None = None, gt_manifest_path: str | None = None,
+    allow_custom_brain: bool = False,
 ) -> dict:
 
     """Compresses stream into RFC-compliant 88/152B ELP8 container governed exclusively by Pyramid AI."""
@@ -468,6 +472,7 @@ def compress_file_stream(
                     c_id, comp_c = compress_chunk_autonomous_v2(
                         raw_c, mode=norm_mode, rans_scale=sc,
                         dict_buf=matched_dict, ledger_out=ledger, baton_in=cur_baton,
+                        allow_custom_brain=allow_custom_brain,
                     )
                 finally:
                     if ticket > 0:
@@ -475,8 +480,7 @@ def compress_file_stream(
                 _consume_result(idx, raw_c, c_id, comp_c, ledger)
         else:
             from multiprocessing.shared_memory import SharedMemory
-            max_par = 4 if eff_chunk_sz >= (8 * 1024 * 1024) else 6
-            eff_w = min(eff_workers, num_chunks, max_par)
+            eff_w = min(eff_workers, num_chunks)
             with ProcessPoolExecutor(max_workers=eff_w, initializer=_init_worker_v2, initargs=(mem_pool.export_worker_handle(),)) as pool:
                 next_idx = 0
                 inflight = {}
@@ -500,7 +504,7 @@ def compress_file_stream(
                             shm.buf[: len(d_bytes)] = d_bytes
                             active_shms[next_idx] = shm
                             shm_ref = (shm.name, len(d_bytes))
-                        fut = pool.submit(_worker_encode_v2, raw_c, norm_mode, sc, shm_ref, cur_baton)
+                        fut = pool.submit(_worker_encode_v2, raw_c, norm_mode, sc, shm_ref, cur_baton, allow_custom_brain)
                         inflight[next_idx] = (fut, raw_c)
                         next_idx += 1
                     done_idx = min(inflight.keys())
@@ -538,6 +542,29 @@ def compress_file_stream(
         "brain": {"steer_pct": s_pct, "learn_pct": 100.0, "forget_pct": 0.0, "steered": steered_cnt, "total": num_chunks, "reset": 0},
         "controlling": ctrl_summary,
     }
+
+def _worker_decode_v2(
+    core_id: int, comp_data: bytes, orig_len: int, shm_ref: tuple[str, int] | bytes | None,
+) -> bytes:
+    from multiprocessing.shared_memory import SharedMemory
+    dict_buf: bytes | None = None
+    if isinstance(shm_ref, tuple):
+        s_name, s_len = shm_ref
+        shm = SharedMemory(name=s_name, create=False)
+        try:
+            dict_buf = bytes(shm.buf[:s_len])
+        finally:
+            shm.close()
+    elif isinstance(shm_ref, bytes):
+        dict_buf = shm_ref
+
+    ticket = _WORKER_POOL_V2.acquire(1, orig_len, table_scale=16) if _WORKER_POOL_V2 is not None else 0
+    try:
+        return decompress_chunk_autonomous_v2(core_id, comp_data, orig_len, dict_buf=dict_buf)
+    finally:
+        if _WORKER_POOL_V2 is not None and ticket > 0:
+            _WORKER_POOL_V2.release(1, ticket)
+
 
 def decompress_file_stream(
     in_stream, out_stream, auth_key: bytes | None = None, password: str | None = None,
@@ -641,13 +668,32 @@ def decompress_file_stream(
         ezf_off = 6 + n_ops
         return (col_id == 2) and (len(pay) >= ezf_off + 5) and (pay[ezf_off : ezf_off + 4] == b"EZF2") and (pay[ezf_off + 4] == 21)
 
+    global _ACTIVE_MEM_POOL
     hasher = hashlib.sha512()
     modes_used: dict[str, int] = {}
     written = 0
     idx = 0
     dict_buf = bytearray()
     max_dict_bytes = 64 * 1024 * 1024
-    eff_w = 1 if single_core else max(1, min(6, _detect_hardware_topology()[0]))
+
+    avail_ram, _ = get_host_ram_bytes()
+    phys_cores, _, _ = _detect_hardware_topology()
+    debug_on = os.environ.get("SHARK_DEBUG", "").strip() == "1"
+    eff_log_dir = os.path.dirname(os.path.abspath(__file__)) if debug_on else None
+    mem_pool = SharedMemoryPool(phys_cores=phys_cores, log_dir=eff_log_dir)
+    _ACTIVE_MEM_POOL = mem_pool
+
+    if single_core or num_chunks == 1:
+        eff_w = 1
+    else:
+        safe_ram = (avail_ram * (100 - int(MEMORY_POLICY.get("os_free_reserve_pct", 15)))) // 100
+        per_extract_worker = 320 * 1024 * 1024
+        ram_capped_w = max(1, safe_ram // per_extract_worker)
+        eff_w = max(1, min(phys_cores, ram_capped_w))
+        if num_chunks > 1:
+            eff_w = min(eff_w, num_chunks)
+        if sys.platform == "win32":
+            eff_w = min(60, eff_w)
 
     def _write_decoded(c_id: int, raw_c: bytes) -> None:
         nonlocal written, idx
@@ -656,6 +702,7 @@ def decompress_file_stream(
         out_stream.write(raw_c)
         hasher.update(raw_c)
         written += len(raw_c)
+        mem_pool.add_live_bytes(len(raw_c))
         c_name = SYMMETRIC_CORE_CLASS_NAMES.get(c_id, f"CORE_{c_id:02d}")
         modes_used[c_name] = modes_used.get(c_name, 0) + 1
         if len(raw_c) >= 65536:
@@ -666,51 +713,113 @@ def decompress_file_stream(
         if progress_cb is not None:
             progress_cb(idx, max(idx, num_chunks if num_chunks > 0 else idx), written, orig_len, c_name, "")
 
-    if eff_w <= 1:
-        while True:
-            if num_chunks >= 0 and idx >= num_chunks:
-                break
-            if cancel_event is not None and cancel_event.is_set():
-                raise SharkUserError("Extraction cancelled by user.")
-            frm = _read_next_frame()
-            if frm is None:
-                break
-            c_id, c_orig, pay = frm
-            raw_c = decompress_chunk_autonomous_v2(c_id, pay, c_orig, dict_buf=bytes(dict_buf) if dict_buf else None)
-            _write_decoded(c_id, raw_c)
-    else:
-        with ThreadPoolExecutor(max_workers=eff_w) as pool:
-            inflight = {}
-            next_rd = 0
-            next_wr = 0
-            eof_hit = False
-            while not eof_hit or inflight:
-                while not eof_hit and len(inflight) < eff_w:
-                    if num_chunks >= 0 and next_rd >= num_chunks:
-                        eof_hit = True
-                        break
-                    if cancel_event is not None and cancel_event.is_set():
-                        raise SharkUserError("Extraction cancelled by user.")
-                    frm = _read_next_frame()
-                    if frm is None:
-                        eof_hit = True
-                        break
-                    c_id, c_orig, pay = frm
-                    needs_dict = _chunk_needs_dict(c_id, pay)
-                    if needs_dict and next_rd > next_wr:
-                        while next_wr < next_rd:
+    try:
+        if eff_w <= 1:
+            while True:
+                if num_chunks >= 0 and idx >= num_chunks:
+                    break
+                if cancel_event is not None and cancel_event.is_set():
+                    raise SharkUserError("Extraction cancelled by user.")
+                frm = _read_next_frame()
+                if frm is None:
+                    break
+                c_id, c_orig, pay = frm
+                d_snap = bytes(dict_buf) if (_chunk_needs_dict(c_id, pay) and dict_buf) else None
+                ticket = mem_pool.acquire(1, c_orig, table_scale=16, chunk_idx=idx)
+                try:
+                    raw_c = decompress_chunk_autonomous_v2(c_id, pay, c_orig, dict_buf=d_snap)
+                finally:
+                    if ticket > 0:
+                        mem_pool.release(1, ticket, chunk_idx=idx)
+                del d_snap, pay
+                _write_decoded(c_id, raw_c)
+                del raw_c
+        else:
+            from multiprocessing.shared_memory import SharedMemory
+            with ProcessPoolExecutor(
+                max_workers=eff_w,
+                initializer=_init_worker_v2,
+                initargs=(mem_pool.export_worker_handle(),),
+            ) as pool:
+                inflight: dict[int, tuple[int, object]] = {}
+                active_shms: dict[int, SharedMemory] = {}
+                next_rd = 0
+                next_wr = 0
+                eof_hit = False
+                try:
+                    while not eof_hit or inflight:
+                        while not eof_hit and len(inflight) < eff_w:
+                            if num_chunks >= 0 and next_rd >= num_chunks:
+                                eof_hit = True
+                                break
+                            if cancel_event is not None and cancel_event.is_set():
+                                raise SharkUserError("Extraction cancelled by user.")
+                            frm = _read_next_frame()
+                            if frm is None:
+                                eof_hit = True
+                                break
+                            c_id, c_orig, pay = frm
+                            needs_dict = _chunk_needs_dict(c_id, pay)
+                            if needs_dict and next_rd > next_wr:
+                                while next_wr < next_rd:
+                                    w_cid, w_fut = inflight.pop(next_wr)
+                                    try:
+                                        raw_c = w_fut.result()
+                                    finally:
+                                        shm_obj = active_shms.pop(next_wr, None)
+                                        if shm_obj is not None:
+                                            try:
+                                                shm_obj.close()
+                                                shm_obj.unlink()
+                                            except OSError:
+                                                pass
+                                    del w_fut
+                                    _write_decoded(w_cid, raw_c)
+                                    del raw_c
+                                    next_wr += 1
+                            shm_ref = None
+                            if needs_dict and dict_buf:
+                                shm = SharedMemory(create=True, size=len(dict_buf))
+                                shm.buf[: len(dict_buf)] = dict_buf
+                                active_shms[next_rd] = shm
+                                shm_ref = (shm.name, len(dict_buf))
+                            fut = pool.submit(_worker_decode_v2, c_id, pay, c_orig, shm_ref)
+                            del pay
+                            inflight[next_rd] = (c_id, fut)
+                            del fut
+                            next_rd += 1
+                            if needs_dict:
+                                break
+                        if inflight:
                             w_cid, w_fut = inflight.pop(next_wr)
-                            _write_decoded(w_cid, w_fut.result())
+                            try:
+                                raw_c = w_fut.result()
+                            finally:
+                                shm_obj = active_shms.pop(next_wr, None)
+                                if shm_obj is not None:
+                                    try:
+                                        shm_obj.close()
+                                        shm_obj.unlink()
+                                    except OSError:
+                                        pass
+                            del w_fut
+                            _write_decoded(w_cid, raw_c)
+                            del raw_c
                             next_wr += 1
-                    d_snap = bytes(dict_buf) if (needs_dict and dict_buf) else None
-                    inflight[next_rd] = (c_id, pool.submit(decompress_chunk_autonomous_v2, c_id, pay, c_orig, d_snap))
-                    next_rd += 1
-                    if needs_dict:
-                        break
-                if inflight:
-                    w_cid, w_fut = inflight.pop(next_wr)
-                    _write_decoded(w_cid, w_fut.result())
-                    next_wr += 1
+                finally:
+                    for _, pending_fut in inflight.values():
+                        pending_fut.cancel()
+                    inflight.clear()
+                    for shm_obj in active_shms.values():
+                        try:
+                            shm_obj.close()
+                            shm_obj.unlink()
+                        except OSError:
+                            pass
+                    active_shms.clear()
+    finally:
+        _ACTIVE_MEM_POOL = None
+        dict_buf.clear()
 
     if is_enc and not final_tag_seen:
         raise SharkUserError("Truncated encrypted ELP8 archive (missing final AEAD tag).")
@@ -718,5 +827,9 @@ def decompress_file_stream(
         raise SharkUserError(f"ELP8 decompressed byte count mismatch: expected {orig_len}, got {written}.")
     if hasher.digest() != anchor_hash:
         raise SharkUserError("ELP8 SHA-512 integrity check failed after decompression.")
-    return {"orig_len": orig_len, "comp_len": total_comp, "num_chunks": idx, "s0": compute_s0_sector(anchor_hash), "workers": eff_w, "hdr_bytes": hdr_bytes, "encrypted": is_enc, "has_hmac": has_hmac, "modes": modes_used}
-
+    return {
+        "orig_len": orig_len, "comp_len": total_comp, "num_chunks": idx,
+        "s0": compute_s0_sector(anchor_hash), "workers": eff_w,
+        "hdr_bytes": hdr_bytes, "encrypted": is_enc, "has_hmac": has_hmac,
+        "modes": modes_used,
+    }

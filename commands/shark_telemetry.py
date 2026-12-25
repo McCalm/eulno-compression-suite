@@ -460,9 +460,9 @@ class LiveProgressTicker:
                 if cid in SYMMETRIC_CORE_CLASS_NAMES:
                     active_core_str = SYMMETRIC_CORE_CLASS_NAMES[cid]
             if self.tot_b <= 0 or self.finished:
-                pct, eta_str = 100.0, " 0.0s"
+                pct = 100.0
             elif self.c_idx <= 0 and eff_done_b <= 0:
-                pct, eta_str = 0.0, "calc."
+                pct = 0.0
                 self.last_render_t = now
             else:
                 if self.c_tot <= 0:
@@ -471,65 +471,47 @@ class LiveProgressTicker:
                     raw_pct = prep_ratio * 12.0
                     pct = max(self.max_pct, min(12.0, raw_pct))
                     self.max_pct = pct
-                    rem_prep_b = max(0.0, float(self.tot_b - eff_done_b))
-                    wall_eta = (rem_prep_b / max(1048576.0, self.ema_bps)) + (float(self.tot_b) / max(262144.0, self.prior_bps))
                 else:
                     # Phase 2: Main parallel chunk compression / extraction
                     if self.comp_start_t is None:
                         self.comp_start_t = now
-                    comp_elapsed = max(0.25, now - self.comp_start_t)
                     base_offset = 12.0 if self.max_pct > 0.0 and self.c_idx == 0 else 0.0
                     span_pct = 99.4 - base_offset
 
                     if self.plan_weights and self.plan_total_weight > 0.0:
                         k_done = min(self.c_idx, len(self.plan_weights))
                         done_w = self.plan_prefix_w[k_done]
-                        # Estimate partial progress of currently active worker chunks
-                        in_flight_chunks = min(self.workers, max(0, self.c_tot - k_done))
-                        in_flight_w = 0.0
-                        if in_flight_chunks > 0 and k_done < len(self.plan_weights):
-                            k_end = min(len(self.plan_weights), k_done + in_flight_chunks)
-                            active_span_w = self.plan_prefix_w[k_end] - done_w
-                            since_last_chunk = max(0.0, now - self.last_progress_t)
-                            avg_w_rate = max(1.0, done_w / comp_elapsed) if k_done > 0 else max(1.0, self.plan_total_weight / max(1.0, float(self.tot_b) / self.prior_bps))
-                            in_flight_w = min(active_span_w * 0.85, since_last_chunk * avg_w_rate)
-                        eff_w = min(self.plan_total_weight, done_w + in_flight_w)
-                        frac = eff_w / self.plan_total_weight
-                        rem_w = max(0.0, self.plan_total_weight - eff_w)
-                        measured_eta = (comp_elapsed / max(1.0, eff_w)) * rem_w if eff_w > 0.0 else (float(self.tot_b) / self.prior_bps)
+                        frac = min(1.0, done_w / self.plan_total_weight)
                     else:
                         byte_frac = min(1.0, float(eff_done_b) / float(max(1, self.tot_b)))
-                        chunk_frac = min(1.0, (float(self.c_idx) + 0.5) / float(max(1, self.c_tot)))
-                        frac = min(byte_frac, chunk_frac)
-                        rem_b = max(0.0, float(self.tot_b) - float(eff_done_b))
-                        measured_eta = rem_b / max(262144.0, self.ema_bps)
-
-                    # Blend prior ETA with measured ETA during initial worker warmup to avoid wild jumps
-                    warmup_target = max(2, min(self.workers, self.c_tot))
-                    if self.c_idx < warmup_target:
-                        prior_eta = max(0.5, (float(self.tot_b) * (1.0 - frac)) / max(262144.0, self.prior_bps))
-                        alpha_m = float(self.c_idx) / float(warmup_target)
-                        wall_eta = (1.0 - alpha_m) * prior_eta + alpha_m * measured_eta
-                    else:
-                        wall_eta = measured_eta
+                        chunk_frac = min(1.0, float(self.c_idx) / float(max(1, self.c_tot)))
+                        frac = max(byte_frac, chunk_frac) if self.finished else min(byte_frac, chunk_frac)
 
                     raw_pct = base_offset + (frac * span_pct)
-                    chunk_cap = base_offset + (((self.c_idx + 0.88) / float(max(1, self.c_tot))) * span_pct)
+                    chunk_cap = base_offset + (((self.c_idx + 0.95) / float(max(1, self.c_tot))) * span_pct)
                     pct = max(self.max_pct, min(99.5, min(raw_pct, chunk_cap)))
                     self.max_pct = pct
 
-                dt_tick = max(0.0, now - self.last_render_t)
-                eta_val = wall_eta if self.last_eta is None else (0.75 * max(0.5, self.last_eta - dt_tick) + 0.25 * wall_eta)
-                self.last_render_t = now
-                self.last_eta = max(0.5, eta_val)
-                eta_str = f"{self.last_eta:4.1f}s" if self.last_eta < 999.9 else f"{self.last_eta / 60.0:4.1f}m"
+            # Real measured throughput (0 estimation)
+            real_bps = float(eff_done_b) / max(0.05, elapsed)
+            if eff_done_b <= 0:
+                rate_str = " 0.00 MB/s"
+            elif real_bps >= 104857.6:
+                rate_str = f"{real_bps / 1048576.0:5.2f} MB/s"
+            else:
+                rate_str = f"{real_bps / 1024.0:5.1f} KB/s"
 
-            c_part = f"{min(self.c_tot, self.c_idx + 1)}{'.' * (int(now * 2.0) % 4):<3}{self.c_idx}/{self.c_tot}" if (self.c_tot > 0 and not self.finished) else (f"{self.c_idx}/{self.c_tot}" if self.c_tot > 0 else "Init")
+            dots = "." * (int(now * 2.0) % 4)
+            c_part = (
+                f"{min(self.c_tot, self.c_idx + 1)}{dots:<3}{self.c_idx}/{self.c_tot}"
+                if (self.c_tot > 0 and not self.finished)
+                else (f"{self.c_idx}/{self.c_tot}" if self.c_tot > 0 else f"1{dots:<3}active")
+            )
             pool_clean = _compact_mem_pool(mem_live_txt)
             pool_row = f" Memory Pool       : {pool_clean[:56]:<56}" if pool_clean else ""
             file_row = f" Current File      : {compact_path(self.cur_file or 'Processing stream...', 56):<56}"
             time_row = f" Timestamp         : {time.strftime('%a %Y-%m-%d %H:%M:%S'):<56}"
-            stat_row = f" [{self.tag.strip()}] {pct:5.1f}% ({c_part}) | {active_core_str[:16]:<16} | {elapsed:5.1f}s | ETA {eta_str.strip():<5}"[:76]
+            stat_row = f" [{self.tag.strip():<8}] {pct:5.1f}% : ({c_part:<11}) | {active_core_str[:14]:<14} | {elapsed:5.1f}s | {rate_str.strip():>9}"[:78]
             self.printed_any = True
             if self.shm.active:
                 self.shm.publish(pool_row[:78], file_row[:78], time_row[:78], stat_row, state=final_state)
@@ -538,7 +520,7 @@ class LiveProgressTicker:
                 if "Cores:" in mem_live_txt:
                     c_part_m = mem_live_txt.split("Cores:", 1)[1].split("|", 1)[0].strip()
                     c_tag = f" | C:{c_part_m}"
-                base_cmd = f" [{self.tag.strip()}] {pct:5.1f}% ({c_part}) | {elapsed:4.1f}s{c_tag}"
+                base_cmd = f" [{self.tag.strip()}] {pct:5.1f}% ({c_part}) | {elapsed:4.1f}s | {rate_str.strip()}{c_tag}"
                 rem_w = 76 - len(base_cmd) - 3
                 file_suffix = f" | {compact_path(self.cur_file, rem_w)}" if (self.cur_file and rem_w >= 10) else ""
                 print(f"\r{(base_cmd + file_suffix)[:76]:<76}", end="", flush=True)

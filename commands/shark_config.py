@@ -27,8 +27,8 @@ class SharkUserError(Exception):
 
 MODELS_DIR_NAME: str = "models"
 OFFICIAL_SBW2_BRAIN_SHA512: str = (
-    "e221e08eedee92e962db7fa025361b2bc3a5396dfff0b33af7dc33aee8309ac8"
-    "72b49e4c2397929e1d97775cf6aa8cd9409441d4c8b0268e5b5570a19af0955f"
+    "b21688e355d98f39825dc20e4536d74bc0daab87d50e387002dc9d28a6cfc71e"
+    "226002ded38c991bfcb1eb9945308675b08bbc84d29c12eaff9074fbd2249eea"
 )
 
 def resolve_and_verify_brain_model(
@@ -71,28 +71,28 @@ def normalize_mode_name(mode: str | None) -> str:
 
 MODE_AUTONOMY_BUDGETS: dict[str, dict[str, int]] = {
     "fast": {
-        "max_depth": 4,            # Maximal 4 Stockwerke (D = 0..3)
-        "enc_latency_weight": 260, # Starke Latenz-Wertung -> KI bevorzugt schnelles Werkzeug
+        "max_depth": 4,            # Maximum 4 pipeline stages (D = 0..3)
+        "enc_latency_weight": 260, # Strong latency penalty (per 1 ms) -> favors fast tools
         "dec_latency_weight": 140,
-        "min_step_gain_bytes": 8,  # Früher MDL-Stopp bei < 8 B Restgewinn
+        "min_step_gain_bytes": 8,  # Early MDL stop at < 8 B net step gain
     },
     "balanced": {
-        "max_depth": 8,            # Maximal 8 Stockwerke (D = 0..7)
-        "enc_latency_weight": 18,  # Ausgeglichene Bewertung -> KI wägt Zeit vs. Ersparnis ab
-        "dec_latency_weight": 16,
-        "min_step_gain_bytes": 2,  # Ausgewogener MDL-Stopp bei < 2 B Restgewinn
+        "max_depth": 8,            # Maximum 8 pipeline stages (D = 0..7)
+        "enc_latency_weight": 0,   # Tie preservation -> deterministic catalog priority
+        "dec_latency_weight": 0,
+        "min_step_gain_bytes": 2,  # Balanced MDL stop at < 2 B net step gain
     },
     "max": {
-        "max_depth": 16,           # Volle 16 Stockwerke (D = 0..15)
-        "enc_latency_weight": 4,   # Minimale Latenz-Strafe -> KI gibt alles (inkl. LDR22/RANS64)
-        "dec_latency_weight": 6,
-        "min_step_gain_bytes": 2,  # Maximaler MDL-Ausbau bis >= 2 B Netto-Gewinn
+        "max_depth": 16,           # Full 16 pipeline stages (D = 0..15)
+        "enc_latency_weight": 0,   # Zero latency penalty -> full AI compression quality
+        "dec_latency_weight": 0,
+        "min_step_gain_bytes": 2,  # Deep MDL expansion down to >= 2 B net gain
     },
     "competition": {
-        "max_depth": 16,           # Volle 16 Stockwerke (D = 0..15)
-        "enc_latency_weight": 0,   # 0 Latenz-Strafe -> 100 % Fokus auf kleinste Byte-Größe
+        "max_depth": 16,           # Full 16 pipeline stages (D = 0..15)
+        "enc_latency_weight": 0,   # Zero latency penalty -> 100% focus on minimum byte size
         "dec_latency_weight": 0,
-        "min_step_gain_bytes": 1,  # Jedes einzelne eingesparte Netto-Byte zählt
+        "min_step_gain_bytes": 1,  # Every single saved net byte counts
     },
 }
 
