@@ -414,7 +414,7 @@ Damit dieser Wettbewerb auch bei riesigen Dateien (wie einem 70-MB-Musikstück o
 
     Statt einer wild springenden Zickzack-Reihe liegen nun alle acht Byte-Rollen fein säuberlich in eigenen Spuren hintereinander. Auf sechs der acht Speichen stehen nur noch identische Zahlenreihen, und selbst auf Speiche 6 und 7 folgen die Werte einer ruhigen, fast geraden Linie – ein gefundenes Fressen für den anschließenden Feinschliff und die finale Verdichtung.
 
-![Abbildung 39](images/abb_39.png)
+![Abbildung 36](images/abb_36.png)
 
 *Abbildung 2.36: Gang G6 (Stufe 2) – Das 8-Speichen-Spiralrad in Aktion – Links: Die drei aufeinanderfolgenden 64-Bit-Messwerte `M1`, `M2` und `M3` mit jeweils acht Byte-Positionen (`0` bis `7`). Rechts: Durch das Aufwickeln auf die acht Speichen des Spiralrads trennt **enshark** die unterschiedlichen Byte-Rollen sauber voneinander, sodass acht ruhige, gleichförmige Einzelspuren (Speiche 0 bis Speiche 7) entstehen.*
 
@@ -423,9 +423,16 @@ Damit dieser Wettbewerb auch bei riesigen Dateien (wie einem 70-MB-Musikstück o
 
     Anschließend dreht der Decoder das Spiralrad wie einen Reißverschluss wieder rückwärts ab: Er nimmt jeweils das erste Byte von Speiche 0 bis Speiche 7 und setzt daraus wieder den kompletten ersten 64-Bit-Messwert (`M1: 0, 64, 0, 0, 0, 12, 85, 140`) zusammen. Danach folgt das jeweils zweite Byte aller acht Speichen für `M2`, das dritte für `M3` und so weiter – bis jeder einzelne Messwert wieder bitgenau an seinem ursprünglichen Speicherplatz steht.
 
-[PLATZHALTER BILD: Gang G6 (Stufe 3) – Der Rückweg: Das Spiralrad abwickeln]
+![Abbildung 39](images/abb_39.png)
 
-*Abbildung 2.37: Gang G6 (Stufe 3) – Der Rückweg (Das Spiralrad abwickeln) – Anhand der im Block-Kopf hinterlegten Blocklänge kennt der Decoder die genaue Länge jeder Speichen-Spur und fädelt die Werte von Speiche 0 bis Speiche 7 reißverschlussartig wieder in ihre ursprünglichen 8-Byte-Takte (`M1, M2, M3`) zurück – 100 % verlustfrei und ohne Zusatz-Tabellen.*
+*Abbildung 2.37: Gang G6 (Stufe 3) – Der Rückweg (Das Spiralrad abwickeln) – Anhand der im Block-Kopf notierten Blocklänge kennt der Decoder die exakte Länge jeder Speichen-Spur und fädelt die Werte von Speiche 0 bis Speiche 7 wie einen Reißverschluss zurück in die ursprünglichen 8-Byte-Takte (`M1, M2, M3`) – zu 100 % verlustfrei und ohne Hilfstabellen.*
+
+  > **Praxis-Check: Was passiert bei „Ausreißer-Bytes“ oder Takt-Verschiebungen (Stör-Entropie)?**
+  > In realen Dateien läuft ein 8-Byte-Takt selten über Millionen Bytes ohne jede Störung durch – mal schlägt ein Sensor kurz aus, mal schiebt sich ein Steuerbyte dazwischen. Viele befürchten hier sofort ein „Aufblähen“ der Daten durch steigende Entropie. **enshark** fängt genau diesen Effekt auf drei Ebenen ab:
+  > 1. **100 % Verlustfreiheit bleibt unantastbar:** Da das Spiralrad ausschließlich bijektiv umsortiert, landet jedes Störbyte schlicht auf seiner zugewiesenen Speiche und kehrt beim Abwickeln bitidentisch an seinen Ursprungsort zurück.
+  > 2. **Lokale Isolation einzelner Ausreißer:** Weicht ein einzelnes Byte vom Muster ab, entsteht auf genau dieser einen Speiche ein kurzer lokaler Entropie-Ausschlag. Der nachgeschaltete `rANS-256`-Codierer spendiert diesem einen Ausreißer schlicht ein paar Bits mehr (`~8–10 Bits` statt `1–2 Bits`), während alle übrigen Speichen und die nachfolgenden Takte ungestört glatt weiterlaufen.
+  > 3. **Phasenfreier Schutz bei dauerhaftem Takt-Versatz:** Wird durch ein eingeschobenes Byte der gesamte 8-Byte-Rhythmus um eine Position verschoben, erkennt die `SBW2 v4`-KI den nachlassenden Takt sofort über ihre 36 Sensoren und wechselt beim nächsten Chunk auf einen taktunabhängigen Operator – unterstützt vom **phasenfreien Gear-Hash-Deduplikator**, der wiederkehrende Muster völlig unabhängig vom Byte-Versatz findet. Und sollte ein Bereich komplett chaotisch werden, greift sofort das **MDL-Veto (`COL_00_RAW_BYPASS`)** und verhindert jedes Aufblähen der Datei.
+
 
 ### 2.3 Gesamtübersicht: Wie alle sieben Gänge (G0 bis G6) zusammenspielen – und das elp8-Archiv entsteht
 

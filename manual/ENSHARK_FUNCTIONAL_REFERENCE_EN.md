@@ -414,7 +414,7 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 
     Instead of a wildly jumping zigzag series, all eight byte roles now lie neatly aligned in dedicated tracks. Six of the eight spokes contain nothing but identical number sequences, and even on Spokes 6 and 7 the values follow a calm, nearly straight line—prime material for subsequent refinement and final compression.
 
-![Figure 39](images/en_abb_39.png)
+![Figure 36](images/en_abb_36.png)
 
 *Figure 2.36: Gear G6 (Stage 2) – The 8-Spoke Spiral Wheel in Action – Left: The three consecutive 64-bit readings `M1`, `M2`, and `M3`, each with eight byte positions (`0` to `7`). Right: By winding them onto the eight spokes of the spiral wheel, **enshark** cleanly separates the distinct byte roles, producing eight calm, uniform individual tracks (Spoke 0 through Spoke 7).*
 
@@ -423,9 +423,17 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 
     The decoder then unwinds the spiral wheel in reverse like a zipper: it takes the first byte from each spoke (Spoke 0 through Spoke 7) to reassemble the complete first 64-bit reading (`M1: 0, 64, 0, 0, 0, 12, 85, 140`). Next come the second bytes of all eight spokes for `M2`, the third bytes for `M3`, and so forth—until every single measurement sits bit-identically back in its original memory location.
 
-[IMAGE PLACEHOLDER: Gear G6 (Stage 3) – The Return Path: Unwinding the Spiral Wheel]
+![Figure 39](images/en_abb_39.png)
 
 *Figure 2.37: Gear G6 (Stage 3) – The Return Path (Unwinding the Spiral Wheel) – Using the block length recorded in the block header, the decoder knows the exact length of every spoke track and interleaves values from Spoke 0 through Spoke 7 like a zipper back into their original 8-byte cadences (`M1, M2, M3`)—100% losslessly and without auxiliary tables.*
+
+
+  > **Real-World Check: What Happens with "Outlier Bytes" or Cadence Shifts (Spike Entropy)?**
+  > In real-world files, an 8-byte cadence rarely runs across millions of bytes without interruption—a sensor may spike briefly, or an extra control byte may slip in. A common concern is that such local entropy spikes could cause the compressed stream to bloat. **enshark** neutralizes this risk across three layers:
+  > 1. **100% Losslessness Remains Unbreakable:** Because the spiral wheel performs a strictly bijective permutation, any outlier byte simply rides on its assigned spoke and returns bit-identically to its exact origin during zipper unwinding.
+  > 2. **Local Containment of Single Outliers:** When an individual byte deviates from the pattern, it creates a localized entropy spike on that single spoke only. The downstream `rANS-256` entropy coder allocates a few extra bits (`~8–10 bits` instead of `1–2 bits`) to that single outlier while all other spokes and subsequent beats continue smoothly unaffected.
+  > 3. **Phase-Free Protection Against Permanent Cadence Shifts:** If an inserted byte shifts the entire 8-byte rhythm by one offset, the `SBW2 v4` AI immediately detects the drop in stride correlation via its 36 sensors and switches on the next chunk to a cadence-independent operator—backed by the **phase-free Gear-Hash deduplicator**, which matches recurring structures regardless of byte alignment. And if a region turns completely chaotic, the **MDL veto (`COL_00_RAW_BYPASS`)** engages immediately to prevent any data expansion.
+
 
 ### 2.3 System Overview: How All Seven Gears (G0 to G6) Work Together – and How the elp8 Archive Is Formed
 
