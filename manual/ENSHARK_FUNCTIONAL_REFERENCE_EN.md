@@ -414,9 +414,6 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 
     Instead of a wildly jumping zigzag series, all eight byte roles now lie neatly aligned in dedicated tracks. Six of the eight spokes contain nothing but identical number sequences, and even on Spokes 6 and 7 the values follow a calm, nearly straight line—prime material for subsequent refinement and final compression.
 
-![Figure 36](images/en_abb_36.png)
-
-*Figure 2.36: Gear G6 (Stage 2) – The 8-Spoke Spiral Wheel in Action – Left: The three consecutive 64-bit readings `M1`, `M2`, and `M3`, each with eight byte positions (`0` to `7`). Right: By winding them onto the eight spokes of the spiral wheel, **enshark** cleanly separates the distinct byte roles, producing eight calm, uniform individual tracks (Spoke 0 through Spoke 7).*
 
   - **3. The Return Path (Decompression): Unwinding Like a Zipper Back to the Exact Original:**
     In Gear `G6` as well, **enshark**'s supreme law holds: not a single position table needs to be stored. When the decompressor opens the archive, it reads only the tag "Gear G6" and the total byte count of the block from the compact block header. Dividing this total length by `8` immediately yields the exact length of every single spoke track (any trailing remainder bytes at the end of the block that do not fill a full 8-byte cadence are simply appended unchanged).
@@ -673,12 +670,12 @@ In **version `v1.4.25-beta`**, **enshark** introduces a complete four-stage caus
 - **4. Intelligent Container Pre-Filters (`PE-BCJ` & `Pre-Inflate`):**
   Prior to block compression, `shark_pe_normalizer.dll` bijectively normalizes x86/x86-64 relative branch offsets (`0xE8`/`0xE9`) in executables and libraries (`.exe`, `.dll`) over ℤ/2³²ℤ, while `shark_preinflate.dll` reversibly unfolds embedded `RFC-1951` Deflate streams inside `ZIP`/`DOCX`/`XLSX`/`JAR`/`APK` containers (`EZIP`) with guaranteed `SHA-512` bit-identical restoration.
 
-### 2.10 Expansion v2.1.1-beta: 3D Tetrahedron Pyramid AI (`SBW2`), 23 L1 Operators & 7 C99 Collectors
+### 2.10 Expansion v2.1.0-beta: 3D Tetrahedron Pyramid AI (`SBW2`), 23 L1 Operators & 7 C99 Collectors
 
-In **version `v2.1.1-beta`**, **enshark** unifies the former individual gears (`G0` through `G13` as well as `B1`) into a highly modular, two-stage compositional architecture operating completely inside L1/L2 processor caches and pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`):
+In **version `v2.1.0-beta`**, **enshark** unifies the former individual gears (`G0` through `G13` as well as `B1`) into a highly modular, two-stage compositional architecture operating completely inside L1/L2 processor caches and pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`):
 
 - **1. The Mental Picture: From Fixed Gears to a Modular Toolbox (`OP_00..OP_22` → `COL_00..COL_06`):**
-  Instead of hard-wiring each transform to a single entropy coder, **enshark `v2.1.1-beta`** separates **structural pre-conditioning** from **entropy compression**—recording the exact recipe self-descriptively inside compact **`SP20` chunk frames** (`b"SP20" + n_ops + col_id + ops`):
+  Instead of hard-wiring each transform to a single entropy coder, **enshark `v2.1.0-beta`** separates **structural pre-conditioning** from **entropy compression**—recording the exact recipe self-descriptively inside compact **`SP20` chunk frames** (`b"SP20" + n_ops + col_id + ops`):
   - **Stage 1 – 23 Bijective 32-KiB L1 Operators (`OP_00..OP_22` in `dll/shark_math.c`):**
     All 23 invertible transforms (`IDENT`, `CURV1`, `CURV2`, `CURV1_4`, `CURV2_4`, `CURV1_8`, `ZIGZAG`, `NIBBLE`, `BITPLANE`, `TETRA3D`, `HELIX3D`, `E8E9`, `FP32`, `GRAY3`, `HAAR`, `SIMPLEX2D`, `XOR4`, `XOR8`, `AFFINE`, `MTF256`, `PRIME251`, `PHASE4`, `HOLOSPLIT`) operate inside L1-cache-sized 32-KiB tiles (Φ⁻¹(Φ(X)) = X) and can be chained up to **8 steps deep**.
   - **Stage 2 – 7 Fundamental C99 Entropy Collectors (`COL_00..COL_06` in `dll/shark_worker.c`):**
@@ -701,7 +698,7 @@ In **version `v2.1.1-beta`**, **enshark** unifies the former individual gears (`
   - **`enshark_cli.exe`:** Dedicated 78-column Win32 `ScreenBuffer` TUI host over Named Shared Memory for flicker-free, wrap-immune live telemetry.
 ### 2.11 The 3D Tetrahedron Singing-Bowl Pyramid (`SBW2 v4`): How Our AI Is Built and Steers Autonomously
 
-The true centerpiece of **enshark (`v2.1.1-beta`)** is neither a single compression algorithm nor a rigid collection of file-extension rules (`if .txt ... else if .dll ...`), but a **genuinely autonomous neural decision engine** implemented entirely in pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`).
+The true centerpiece of **enshark (`v2.1.0-beta`)** is neither a single compression algorithm nor a rigid collection of file-extension rules (`if .txt ... else if .dll ...`), but a **genuinely autonomous neural decision engine** implemented entirely in pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`).
 
 #### 1. The Mental Picture: A Four-Point Pyramid of Three Specialists and One Conductor
 
@@ -767,7 +764,7 @@ On every chunk, the AI acts like an experienced site engineer deciding which "ex
 
 ### 2.12 Model Governance (`models/`), Autonomy Budgets (`4 / 8 / 16`), `SBW2-IQ` & Scientific Authenticity Proof
 
-To uphold strict security, transparency, and reproducibility standards in production, **enshark `v2.1.1-beta`** reinforces the `SBW2 v4` pyramid brain with four binding architectural pillars:
+To uphold strict security, transparency, and reproducibility standards in production, **enshark `v2.1.0-beta`** reinforces the `SBW2 v4` pyramid brain with four binding architectural pillars:
 
 - **1. Canonical Model Governance (`models/`) & the `-u` Guard:**
   - All active weight matrices reside exclusively inside the canonical directory **`models/shark_brain_<FP16>.bin`** (for the current `SBW2 v4` topology: `models/shark_brain_ffac90e6a48ad1e2.bin`), protected against symlinks and directory traversal.
@@ -788,13 +785,14 @@ To uphold strict security, transparency, and reproducibility standards in produc
 
 - **4. Scientific Authenticity & Ablation Proof (Zero Hardcoded Heuristics):**
   - In a four-stage falsification audit, **enshark** was verified to be genuinely steered by its learned synaptic weights: under **zero-weight ablation (`W₁ = 0, W₂ = 0, B₂ = 0`)**, the engine deterministically falls back to `COL_00 (RAW_BYPASS)` (`0 bytes` saved), whereas the trained `SBW2 v4` matrix composes emergent multi-step pipelines (such as `CURV1_4+HOLOSPLIT+AFFINE+GRAY3` or `HELIX3D+AFFINE+GRAY3`) solely from the 36 physical sensors without inspecting file extensions or magic bytes.
+
 ## CHAPTER 3: THE PRACTICAL USER GUIDE – OPERATION AND REAL-WORLD EXAMPLES
 
 **Note on Everyday Data Safety:**
 
-**enshark (`v2.1.1-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
+**enshark (`v2.1.0-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
 
-Now that we have looked behind the scenes in Chapter 2 and met both the geometric fundamentals (`G0` through `G6`) and the current `v2.1.1-beta` building blocks (`23 L1 operators OP_00..OP_22`, `7 C99 collectors COL_00..COL_06`, and the 3D Tetrahedron Pyramid AI `SBW2 v4`) of **enshark**, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, bit-mixers, or spoke divisions. The built-in `SBW2 v4` AI and the MDL referee handle the entire analysis fully automatically—you simply pass in your file or folder, and **enshark** selects the optimal pipeline for every single data block.
+Now that we have looked behind the scenes in Chapter 2 and met both the geometric fundamentals (`G0` through `G6`) and the current `v2.1.0-beta` building blocks (`23 L1 operators OP_00..OP_22`, `7 C99 collectors COL_00..COL_06`, and the 3D Tetrahedron Pyramid AI `SBW2 v4`) of **enshark**, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, bit-mixers, or spoke divisions. The built-in `SBW2 v4` AI and the MDL referee handle the entire analysis fully automatically—you simply pass in your file or folder, and **enshark** selects the optimal pipeline for every single data block.
 
 ### 3.1 The Four Essential Core Commands in Daily Use
 
