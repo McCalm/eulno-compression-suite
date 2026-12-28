@@ -77,8 +77,17 @@ static void render_shm_lines(const SharkShmTelemetry *shm, bool final_flush) {
     }
 }
 
+static HANDLE g_hJob = NULL;
+static HANDLE g_hMainChild = NULL;
+
 static BOOL WINAPI cli_ctrl_handler(DWORD ctrl_type) {
     if (ctrl_type == CTRL_C_EVENT || ctrl_type == CTRL_BREAK_EVENT) {
+        if (g_hMainChild != NULL) {
+            WaitForSingleObject(g_hMainChild, 250U);
+        }
+        if (g_hJob != NULL) {
+            TerminateJobObject(g_hJob, 130U);
+        }
         return TRUE;
     }
     return FALSE;
@@ -161,15 +170,30 @@ int main(int argc, char **argv) {
     si.cb = sizeof(si);
     memset(&pi, 0, sizeof(pi));
 
+    g_hJob = CreateJobObjectA(NULL, NULL);
+    if (g_hJob != NULL) {
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli;
+        memset(&jeli, 0, sizeof(jeli));
+        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        SetInformationJobObject(g_hJob, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli));
+    }
+
     SetConsoleCtrlHandler(cli_ctrl_handler, TRUE);
-    if (!CreateProcessA(NULL, cmd_line, NULL, NULL, TRUE, 0, NULL, work_dir, &si, &pi)) {
+    if (!CreateProcessA(NULL, cmd_line, NULL, NULL, TRUE, CREATE_SUSPENDED, NULL, work_dir, &si, &pi)) {
         fprintf(stderr, "[ERROR] Failed to launch Shark engine (err=%lu).\n", (unsigned long)GetLastError());
+        if (g_hJob != NULL) CloseHandle(g_hJob);
         if (shm) UnmapViewOfFile(shm);
         if (hMap) CloseHandle(hMap);
         return 1;
     }
+    g_hMainChild = pi.hProcess;
+    if (g_hJob != NULL) {
+        AssignProcessToJobObject(g_hJob, pi.hProcess);
+    }
+    ResumeThread(pi.hThread);
 
     uint32_t last_seq = 0U;
+
     while (WaitForSingleObject(pi.hProcess, 10U) == WAIT_TIMEOUT) {
         if (shm != NULL && shm->active != 0U && shm->seq != last_seq) {
             bool is_done = (shm->active == 2U);
@@ -185,6 +209,12 @@ int main(int argc, char **argv) {
 
     DWORD exit_code = 0;
     GetExitCodeProcess(pi.hProcess, &exit_code);
+    g_hMainChild = NULL;
+    if (g_hJob != NULL) {
+        TerminateJobObject(g_hJob, exit_code);
+        CloseHandle(g_hJob);
+        g_hJob = NULL;
+    }
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     if (shm != NULL) UnmapViewOfFile(shm);
