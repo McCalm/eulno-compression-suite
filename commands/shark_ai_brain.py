@@ -5,15 +5,17 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       Autonomous 3D-Tetrahedron Pyramid AI Brain, SBW2-IQ & 23 Operators
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-25 21:20
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-27 21:45
 #
 # DESCRIPTION:  100% self-contained pure-integer (Z) production AI core (0 float,
 #               0 squares, 0 cubes, 0 imports from forge/). Extracts 36 pure-integer
-#               stream invariants, executes the 23 bijective operators (REF_01..REF_05)
-#               via dll/shark_math.dll in 32-KiB L1-blocked passes, enforces models/
-#               governance (-u flag), computes SBW2-IQ-BENCH-V1, and drives COL_01..COL_06.
+#               stream invariants over contiguous L1 windows, executes the 23
+#               bijective operators (REF_01..REF_05) via dll/shark_math.dll in
+#               32-KiB L1-blocked passes, enforces models/ governance (-u flag),
+#               computes SBW2-IQ-BENCH-V1, and drives COL_01..COL_06 across all modes.
 # ==============================================================================
+
 
 
 from __future__ import annotations
@@ -192,6 +194,23 @@ def _entropy_permille_z(counts: list[int], total: int) -> int:
     acc = sum(c * (log_tot - _int_log2_q10(c)) for c in counts if c > 0)
     return max(0, min(1000, ((acc // total) * 1000) >> 13))
 
+def _build_contiguous_probe_64k(data: bytes) -> bytes:
+    """Extracts up to 64 KiB in 4 contiguous 16-KiB windows (0..n) preserving sample strides."""
+    n = len(data)
+    if n <= 65536:
+        return data
+    mv = memoryview(data)
+    win = 16384
+    mid1 = max(win, (n - win) // 3)
+    mid2 = max(mid1 + win, ((n - win) * 2) // 3)
+    end_off = n - win
+    return b"".join((
+        bytes(mv[0:win]),
+        bytes(mv[mid1 : mid1 + win]),
+        bytes(mv[mid2 : mid2 + win]),
+        bytes(mv[end_off:n]),
+    ))
+
 def extract_unified_geometry_physics_sensors_36(
     data: bytes, sequence_memory_4: tuple[int, int, int, int] | None = None,
     pipeline_depth: int = 0, dictionary_overlap_permille: int = 0,
@@ -201,7 +220,7 @@ def extract_unified_geometry_physics_sensors_36(
     if n < 16:
         phys_24 = (0,) * 24
     else:
-        probe = data[:: (n // 65536) if n > 65536 else 1]
+        probe = _build_contiguous_probe_64k(data)
         m = len(probe)
         c0, c1, c_hi, c_lo = [0] * 256, [0] * 256, [0] * 16, [0] * 16
         zeros = ascii_cnt = rle_cnt = e8e9_cnt = 0
@@ -375,14 +394,11 @@ class TetrahedronPyramidBrain:
         return self.expert_neg.forward_raw(sensors_36)[1], self.expert_pos.forward_raw(sensors_36)[1], self.expert_neu.forward_raw(sensors_36)[1]
 
     def predict_pyramid_action(
-        self, sensors_36: tuple[int, ...], mode: str = "balanced"
+        self, sensors_36: tuple[int, ...], mode: str = "balanced",
     ) -> tuple[PyramidActionChoice, list[PyramidActionChoice], int]:
         norm_m = normalize_mode_name(mode)
-        if int(sensors_36[10]) >= 965 and int(sensors_36[1]) >= 980:
-            bypass = PyramidActionChoice(0, 0, COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01, (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,), 0, 0, 10, 10)
-            return bypass, [bypass], 950
-
         out_neg, out_pos, out_neu = self._infer_all_experts(sensors_36)
+
         budget = get_mode_autonomy_budget(norm_m)
         w_enc, w_dec = budget["enc_latency_weight"], budget["dec_latency_weight"]
         wn, wp, wm = self.apex_weights_q10
@@ -393,8 +409,6 @@ class TetrahedronPyramidBrain:
         for a in range(1, limit_a):
             core_cls, col_id, ops, t_scale = PYRAMID_ACTION_CATALOG[a]
             if norm_m == "fast" and col_id == COL_01_TEXT_RANS_CTX_1D_RW22_REF_06_01_01 and t_scale == 64:
-                continue
-            if norm_m != "max" and col_id == COL_06_LDR22_MAX_1D_RW22_REF_06_06_01:
                 continue
             b = a * 3
             sv_neg, sv_pos, sv_neu = max(0, min(1000, out_neg[b])), max(0, min(1000, out_pos[b])), max(0, min(1000, out_neu[b]))
@@ -664,12 +678,9 @@ def estimate_chunk_ki_work_weights(chunk_probe: bytes, mode: str = "balanced") -
     norm_m = normalize_mode_name(mode)
     s36 = extract_unified_geometry_physics_sensors_36(chunk_probe)
     lim_pm = int(s36[10])
-    h0_pm = int(s36[1])
-    if lim_pm >= 965 and h0_pm >= 980:
-        return 80, 1000
-    est_ratio = max(120, min(980, (lim_pm * 850) // 1000 + 120))
+    est_ratio = max(120, min(1000, (lim_pm * 880) // 1000 + 120))
     mode_mul = 350 if norm_m == "fast" else (1000 if norm_m == "balanced" else 2200)
-    work_pm = max(150, min(4000, ((1000 - lim_pm) * mode_mul) // 1000 + 250))
+    work_pm = max(80, min(4000, ((1000 - lim_pm) * mode_mul) // 1000 + 120))
     return work_pm, est_ratio
 
 def verify_all_bijective_operators_self_test() -> bool:
@@ -733,37 +744,8 @@ def compress_chunk_autonomous_v2(
         d0_s36 = extract_unified_geometry_physics_sensors_36(
             chunk, sequence_memory_4=baton_in, pipeline_depth=0, dictionary_overlap_permille=dict_ov_pm,
         )
-        top, top_k, conf = brain.predict_pyramid_action(d0_s36, mode=norm_mode)
+        top, _, conf = brain.predict_pyramid_action(d0_s36, mode=norm_mode)
         chosen: PyramidActionChoice | None = top
-
-        if norm_mode != "fast" and len(top_k) > 1:
-            seen_families: set[tuple[int, int]] = set()
-            family_cands: list[PyramidActionChoice] = []
-            max_fams = 3 if norm_mode == "balanced" else 7
-            for cand in top_k:
-                if cand.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
-                    continue
-                fam = (cand.collector_id, cand.table_scale)
-                if fam not in seen_families:
-                    seen_families.add(fam)
-                    family_cands.append(cand)
-                    if len(family_cands) >= max_fams:
-                        break
-            best_fam = chosen
-            best_fam_bytes = len(la_base) + 12
-            for cand in family_cands:
-                c_sc = cand.table_scale if cand.table_scale > 0 else rans_scale
-                c_cmp = _encode_any_collector(cand.collector_id, la_base, c_sc, None)
-                c_tot = (len(c_cmp) + 12) if c_cmp is not None else (len(la_base) + 12)
-                if norm_mode == "balanced" and cand.collector_id == COL_02_BINARY_PYRLZ_1D_RW22_REF_06_02_01:
-                    eff_tot = c_tot - (len(la_base) // 50)
-                else:
-                    eff_tot = c_tot
-                if eff_tot < best_fam_bytes:
-                    best_fam_bytes = eff_tot
-                    best_fam = cand
-            if best_fam is not None:
-                chosen = best_fam
 
         op_chain: list[int] = []
         if chosen is not None and chosen.collector_id != COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
@@ -779,11 +761,19 @@ def compress_chunk_autonomous_v2(
                 s36 = d0_s36 if depth == 0 else extract_unified_geometry_physics_sensors_36(
                     la_cur, sequence_memory_4=seq_mem, pipeline_depth=depth, dictionary_overlap_permille=dict_ov_pm,
                 )
-                step_top, _, step_conf = (top, top_k, conf) if depth == 0 else brain.predict_pyramid_action(s36, mode=norm_mode)
+                step_top, _, step_conf = (top, [], conf) if depth == 0 else brain.predict_pyramid_action(s36, mode=norm_mode)
                 if step_top.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
                     break
                 op_id = step_top.operators[0]
                 if op_id == OP_00_RAW_IDENT_0D_RW00_REF_01_01_01:
+                    if depth > 0 and step_top.collector_id != chosen.collector_id:
+                        alt_scale = step_top.table_scale if step_top.table_scale > 0 else rans_scale
+                        alt_comp = _encode_any_collector(step_top.collector_id, la_cur, alt_scale, None)
+                        alt_tot = (len(alt_comp) + 12) if alt_comp is not None else (len(la_cur) + 12)
+                        if alt_tot <= prev_la_bytes - min_step_gain:
+                            chosen = step_top
+                            la_scale = alt_scale
+                            prev_la_bytes = alt_tot
                     break
 
                 cand_la = apply_operator_pipeline_forward(la_cur, (op_id,))
@@ -791,7 +781,9 @@ def compress_chunk_autonomous_v2(
                 if la_sha in seen_la_states:
                     break
 
-                la_comp = _encode_any_collector(chosen.collector_id, cand_la, la_scale, None)
+                cand_col = step_top.collector_id
+                cand_scale = step_top.table_scale if step_top.table_scale > 0 else rans_scale
+                la_comp = _encode_any_collector(cand_col, cand_la, cand_scale, None)
                 la_tot = (len(la_comp) + 12) if la_comp is not None else (len(cand_la) + 12)
                 if la_tot > prev_la_bytes - min_step_gain:
                     break
@@ -799,8 +791,12 @@ def compress_chunk_autonomous_v2(
                 seen_la_states.add(la_sha)
                 la_cur = cand_la
                 prev_la_bytes = la_tot
+                chosen = step_top
+                la_scale = cand_scale
                 op_chain.append(op_id)
                 seq_mem = (s36[1], s36[2], step_conf, (op_id * 1000) // OPERATOR_COUNT)
+
+
 
             final_ops = tuple(op_chain) if op_chain else (OP_00_RAW_IDENT_0D_RW00_REF_01_01_01,)
             cur_stream = apply_operator_pipeline_forward(chunk, final_ops) if op_chain else chunk

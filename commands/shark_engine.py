@@ -4,9 +4,9 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
-# MODULE:       v2.1.0 ELP8 Core Engine (RFC-88/152B Container & Autonomous Pyramid AI)
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-25 21:20
+# MODULE:       v2.1.1 ELP8 Core Engine (RFC-88/152B Container & Autonomous Pyramid AI)
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-27 23:25
 #
 # DESCRIPTION:  Implements the RFC draft-heilos-enshark-elp8-00 Big-Endian container
 #               (88B / 152B header), Argon2id + XChaCha20-Poly1305 AEAD vault
@@ -33,14 +33,18 @@ from shark_ai_brain import (
     estimate_chunk_ki_work_weights,
     get_autonomous_pyramid_brain,
 )
+
 from shark_config import (
     MEMORY_POLICY,
+    SHARK_VERSION,
     SYMMETRIC_CORE_CLASS_NAMES,
     SharkUserError,
     get_mode_profile,
     load_global_config,
     normalize_mode_name,
 )
+
+
 from shark_controlling import ControllingAuditor
 from shark_memory import SharedMemoryPool, query_system_memory
 
@@ -89,47 +93,6 @@ def _load_shark_vault_dll():
 _VAULT_C99_LIB = _load_shark_vault_dll()
 HAS_SHARK_VAULT = _VAULT_C99_LIB is not None
 
-def _load_shark_dedup_dll():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    root_dir = os.path.dirname(base_dir)
-    lib_name = "shark_deduplicate.dll" if sys.platform == "win32" else "libshark_deduplicate.so"
-    for cand_dir in (os.path.join(root_dir, "dll"), os.path.join(base_dir, "dll"), base_dir):
-        cand = os.path.realpath(os.path.join(cand_dir, lib_name))
-        if os.path.isfile(cand):
-            try:
-                if os.name == "nt" and hasattr(os, "add_dll_directory"):
-                    os.add_dll_directory(os.path.dirname(cand))
-                lib = ctypes.CDLL(cand, winmode=0) if sys.platform == "win32" else ctypes.CDLL(cand)
-                lib.shark_dedup_extract_dict.argtypes = [
-                    ctypes.c_char_p, ctypes.c_uint64, ctypes.c_char_p, ctypes.c_uint64,
-                    ctypes.c_uint64, ctypes.c_uint64, ctypes.c_char_p, ctypes.c_uint64,
-                    ctypes.POINTER(ctypes.c_uint64),
-                ]
-                lib.shark_dedup_extract_dict.restype = ctypes.c_int32
-                return lib
-            except (OSError, AttributeError):
-                continue
-    return None
-
-_DEDUP_C99_LIB = _load_shark_dedup_dll()
-
-def _extract_dedup_dict_c99(ref_bytes: bytes, tgt_bytes: bytes, max_out: int = 8 * 1024 * 1024) -> bytes | None:
-    if not ref_bytes or len(ref_bytes) < 64 or len(tgt_bytes) < 64:
-        return None
-    if _DEDUP_C99_LIB is None:
-        return ref_bytes
-    cap = min(max_out, len(ref_bytes))
-    out_buf = ctypes.create_string_buffer(cap)
-    saved_u64 = ctypes.c_uint64(0)
-    rc = _DEDUP_C99_LIB.shark_dedup_extract_dict(
-        ref_bytes, ctypes.c_uint64(len(ref_bytes)),
-        tgt_bytes, ctypes.c_uint64(len(tgt_bytes)),
-        ctypes.c_uint64(0x3FF), ctypes.c_uint64(64),
-        out_buf, ctypes.c_uint64(cap), ctypes.byref(saved_u64),
-    )
-    if rc > 0 and saved_u64.value >= 1024:
-        return out_buf.raw[:rc]
-    return None
 
 ELP8_MAGIC = b"ELP8"
 ELP8_VERSION = 1
@@ -291,7 +254,7 @@ def get_hardware_telemetry(
         "ram_budget_mb": ram_budget_mb,
         "ram_line": f"~{ram_budget_mb / 1024.0:.2f} GB | Free: {avail_ram / (1024 ** 3):.1f} / {total_ram / (1024 ** 3):.1f} GB",
         "vram_budget_mb": 0, "vram_line": "Pure-Integer CPU Cache Mode (0 VRAM)",
-        "cache_line": cache_str, "pipeline_line": f"v2.1.0-beta {brain_state} -> CORE_00..CORE_05",
+        "cache_line": cache_str, "pipeline_line": f"{SHARK_VERSION} {brain_state} -> CORE_00..CORE_05",
         "has_b1": False, "mem_pool_line": live_pool.format_status_line(),
     }
 
@@ -558,13 +521,13 @@ def _worker_decode_v2(
     elif isinstance(shm_ref, bytes):
         dict_buf = shm_ref
 
-    ticket = _WORKER_POOL_V2.acquire(1, orig_len, table_scale=16) if _WORKER_POOL_V2 is not None else 0
+    acq_core = int(core_id) if 0 <= int(core_id) <= 5 else 2
+    ticket = _WORKER_POOL_V2.acquire(acq_core, orig_len, table_scale=1) if _WORKER_POOL_V2 is not None else 0
     try:
         return decompress_chunk_autonomous_v2(core_id, comp_data, orig_len, dict_buf=dict_buf)
     finally:
         if _WORKER_POOL_V2 is not None and ticket > 0:
-            _WORKER_POOL_V2.release(1, ticket)
-
+            _WORKER_POOL_V2.release(acq_core, ticket)
 
 def decompress_file_stream(
     in_stream, out_stream, auth_key: bytes | None = None, password: str | None = None,
@@ -735,20 +698,66 @@ def decompress_file_stream(
                 _write_decoded(c_id, raw_c)
                 del raw_c
         else:
+            from concurrent.futures import FIRST_COMPLETED, wait
             from multiprocessing.shared_memory import SharedMemory
+
+            safe_ram_win = (avail_ram * (100 - int(MEMORY_POLICY.get("os_free_reserve_pct", 15)))) // 100
+            max_window = max(eff_w + 2, min(eff_w * 2, max(eff_w + 2, safe_ram_win // (96 * 1024 * 1024))))
             with ProcessPoolExecutor(
                 max_workers=eff_w,
                 initializer=_init_worker_v2,
                 initargs=(mem_pool.export_worker_handle(),),
             ) as pool:
                 inflight: dict[int, tuple[int, object]] = {}
+                fut_to_idx: dict[object, int] = {}
                 active_shms: dict[int, SharedMemory] = {}
+                deferred_dict: dict[int, tuple[int, int, bytes]] = {}
+                ready_chunks: dict[int, tuple[int, bytes]] = {}
                 next_rd = 0
                 next_wr = 0
                 eof_hit = False
+
+                def _cleanup_shm(c_idx: int) -> None:
+                    shm_obj = active_shms.pop(c_idx, None)
+                    if shm_obj is not None:
+                        try:
+                            shm_obj.close()
+                            shm_obj.unlink()
+                        except OSError:
+                            pass
+
+                def _launch_ready_dict_chunks() -> None:
+                    while next_wr in deferred_dict and len(inflight) < eff_w:
+                        d_cid, d_orig, d_pay = deferred_dict.pop(next_wr)
+                        shm_ref = None
+                        if dict_buf:
+                            shm = SharedMemory(create=True, size=len(dict_buf))
+                            shm.buf[: len(dict_buf)] = dict_buf
+                            active_shms[next_wr] = shm
+                            shm_ref = (shm.name, len(dict_buf))
+                        fut = pool.submit(_worker_decode_v2, d_cid, d_pay, d_orig, shm_ref)
+                        del d_pay
+                        inflight[next_wr] = (d_cid, fut)
+                        fut_to_idx[fut] = next_wr
+
+                def _flush_in_order() -> None:
+                    nonlocal next_wr
+                    while next_wr in ready_chunks:
+                        w_cid, raw_c = ready_chunks.pop(next_wr)
+                        _write_decoded(w_cid, raw_c)
+                        del raw_c
+                        next_wr += 1
+                        _launch_ready_dict_chunks()
+
                 try:
-                    while not eof_hit or inflight:
-                        while not eof_hit and len(inflight) < eff_w:
+                    while not eof_hit or inflight or deferred_dict or ready_chunks:
+                        _launch_ready_dict_chunks()
+                        spec_cap = (eff_w - 1) if (deferred_dict and eff_w > 1) else eff_w
+                        while (
+                            not eof_hit
+                            and len(inflight) < spec_cap
+                            and (len(inflight) + len(ready_chunks) + len(deferred_dict)) < max_window
+                        ):
                             if num_chunks >= 0 and next_rd >= num_chunks:
                                 eof_hit = True
                                 break
@@ -759,64 +768,40 @@ def decompress_file_stream(
                                 eof_hit = True
                                 break
                             c_id, c_orig, pay = frm
-                            needs_dict = _chunk_needs_dict(c_id, pay)
-                            if needs_dict and next_rd > next_wr:
-                                while next_wr < next_rd:
-                                    w_cid, w_fut = inflight.pop(next_wr)
-                                    try:
-                                        raw_c = w_fut.result()
-                                    finally:
-                                        shm_obj = active_shms.pop(next_wr, None)
-                                        if shm_obj is not None:
-                                            try:
-                                                shm_obj.close()
-                                                shm_obj.unlink()
-                                            except OSError:
-                                                pass
-                                    del w_fut
-                                    _write_decoded(w_cid, raw_c)
-                                    del raw_c
-                                    next_wr += 1
-                            shm_ref = None
-                            if needs_dict and dict_buf:
-                                shm = SharedMemory(create=True, size=len(dict_buf))
-                                shm.buf[: len(dict_buf)] = dict_buf
-                                active_shms[next_rd] = shm
-                                shm_ref = (shm.name, len(dict_buf))
-                            fut = pool.submit(_worker_decode_v2, c_id, pay, c_orig, shm_ref)
-                            del pay
-                            inflight[next_rd] = (c_id, fut)
-                            del fut
-                            next_rd += 1
-                            if needs_dict:
-                                break
+                            if _chunk_needs_dict(c_id, pay):
+                                deferred_dict[next_rd] = (c_id, c_orig, pay)
+                                next_rd += 1
+                                _launch_ready_dict_chunks()
+                                spec_cap = (eff_w - 1) if (deferred_dict and eff_w > 1) else eff_w
+                            else:
+                                fut = pool.submit(_worker_decode_v2, c_id, pay, c_orig, None)
+                                del pay
+                                inflight[next_rd] = (c_id, fut)
+                                fut_to_idx[fut] = next_rd
+                                next_rd += 1
+
                         if inflight:
-                            w_cid, w_fut = inflight.pop(next_wr)
-                            try:
-                                raw_c = w_fut.result()
-                            finally:
-                                shm_obj = active_shms.pop(next_wr, None)
-                                if shm_obj is not None:
-                                    try:
-                                        shm_obj.close()
-                                        shm_obj.unlink()
-                                    except OSError:
-                                        pass
-                            del w_fut
-                            _write_decoded(w_cid, raw_c)
-                            del raw_c
-                            next_wr += 1
+                            done_futs, _ = wait(tuple(fut_to_idx.keys()), return_when=FIRST_COMPLETED)
+                            for d_fut in done_futs:
+                                d_idx = fut_to_idx.pop(d_fut)
+                                d_cid, _ = inflight.pop(d_idx)
+                                try:
+                                    raw_c = d_fut.result()
+                                finally:
+                                    _cleanup_shm(d_idx)
+                                ready_chunks[d_idx] = (d_cid, raw_c)
+                            _flush_in_order()
+                        elif deferred_dict:
+                            _launch_ready_dict_chunks()
                 finally:
                     for _, pending_fut in inflight.values():
                         pending_fut.cancel()
                     inflight.clear()
-                    for shm_obj in active_shms.values():
-                        try:
-                            shm_obj.close()
-                            shm_obj.unlink()
-                        except OSError:
-                            pass
-                    active_shms.clear()
+                    fut_to_idx.clear()
+                    deferred_dict.clear()
+                    ready_chunks.clear()
+                    for c_idx in tuple(active_shms.keys()):
+                        _cleanup_shm(c_idx)
     finally:
         _ACTIVE_MEM_POOL = None
         dict_buf.clear()

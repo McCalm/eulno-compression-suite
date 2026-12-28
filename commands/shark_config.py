@@ -4,15 +4,17 @@
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
-# MODULE:       v2.1.0 Central Policy Tables, SBW2 Governance & CLI String Index
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 06:25
+# MODULE:       v2.1.1 Central Policy Tables, SBW2 Governance & CLI String Index
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-27 23:30
 #
-# DESCRIPTION:  Single source of truth for enshark v2.1.0-beta operating modes (fast,
-#               balanced, max, competition), canonical models/ governance & single
+# DESCRIPTION:  Single source of truth for enshark version constant, operating modes
+#               (fast, balanced, max, competition), canonical models/ governance &
 #               official SBW2 SHA-512 release anchor, the 6 symmetric CORE_* stream
 #               classes, hardware RAM footprints, INI loader, and CLI string index.
 # ==============================================================================
+
+
 
 from __future__ import annotations
 
@@ -56,13 +58,13 @@ def resolve_and_verify_brain_model(
         return None
     return canon_path, actual_sha, is_official
 
-
+SHARK_VERSION: str = "v2.1.1-beta"
 VALID_MODES: tuple[str, ...] = ("fast", "balanced", "max", "competition")
-SHARK_CLI_BANNER: str = "enshark (.elp8) v2.1.0-beta — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault"
+SHARK_CLI_BANNER: str = f"enshark (.elp8) {SHARK_VERSION} — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault"
 
 
 def normalize_mode_name(mode: str | None) -> str:
-    """Normalizes mode names to canonical v2.1.0-beta operating profiles."""
+    """Normalizes mode names to canonical operating profiles."""
 
     m = (mode or "balanced").strip().lower()
     if m == "turbo":
@@ -71,28 +73,28 @@ def normalize_mode_name(mode: str | None) -> str:
 
 MODE_AUTONOMY_BUDGETS: dict[str, dict[str, int]] = {
     "fast": {
-        "max_depth": 4,            # Maximum 4 pipeline stages (D = 0..3)
-        "enc_latency_weight": 260, # Strong latency penalty (per 1 ms) -> favors fast tools
-        "dec_latency_weight": 140,
-        "min_step_gain_bytes": 8,  # Early MDL stop at < 8 B net step gain
+        "max_depth": 4,
+        "enc_latency_weight":  40,
+        "dec_latency_weight":  20,
+        "min_step_gain_bytes":  4,
     },
     "balanced": {
-        "max_depth": 8,            # Maximum 8 pipeline stages (D = 0..7)
-        "enc_latency_weight": 0,   # Tie preservation -> deterministic catalog priority
-        "dec_latency_weight": 0,
-        "min_step_gain_bytes": 2,  # Balanced MDL stop at < 2 B net step gain
+        "max_depth": 8,
+        "enc_latency_weight": 20,
+        "dec_latency_weight": 10,
+        "min_step_gain_bytes": 2,
     },
     "max": {
-        "max_depth": 16,           # Full 16 pipeline stages (D = 0..15)
-        "enc_latency_weight": 0,   # Zero latency penalty -> full AI compression quality
+        "max_depth": 16,
+        "enc_latency_weight": 0,
         "dec_latency_weight": 0,
-        "min_step_gain_bytes": 2,  # Deep MDL expansion down to >= 2 B net gain
+        "min_step_gain_bytes": 1,
     },
     "competition": {
-        "max_depth": 16,           # Full 16 pipeline stages (D = 0..15)
-        "enc_latency_weight": 0,   # Zero latency penalty -> 100% focus on minimum byte size
+        "max_depth": 16,
+        "enc_latency_weight": 0,
         "dec_latency_weight": 0,
-        "min_step_gain_bytes": 1,  # Every single saved net byte counts
+        "min_step_gain_bytes": 1,
     },
 }
 
@@ -102,8 +104,8 @@ ENGINE_POLICY: dict = {
     "modes": {
         "fast":        {"chunk_mb": 8,  "rans_scale": 16, "single_core_only": False, "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["fast"]["max_depth"],        "use_b2": False},
         "balanced":    {"chunk_mb": 16, "rans_scale": 16, "single_core_only": False, "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["balanced"]["max_depth"],    "use_b2": True},
-        "max":         {"chunk_mb": 32, "rans_scale": 64, "single_core_only": False, "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["max"]["max_depth"],         "use_b2": True},
-        "competition": {"chunk_mb": 64, "rans_scale": 64, "single_core_only": True,  "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["competition"]["max_depth"], "use_b2": True},
+        "max":         {"chunk_mb": 16, "rans_scale": 64, "single_core_only": False, "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["max"]["max_depth"],         "use_b2": True},
+        "competition": {"chunk_mb": 16, "rans_scale": 64, "single_core_only": True,  "max_pipeline_depth": MODE_AUTONOMY_BUDGETS["competition"]["max_depth"], "use_b2": True},
     },
 }
 
@@ -295,7 +297,7 @@ CLI_MAX_LINE_WIDTH: int = 78
 CLI_STRINGS: dict[str, tuple[str, ...]] = {
     "PHASE_HEADER": (
         "==============================================================================",  # [0]
-        " enshark v2.1.0-beta (.elp8) | License: GNU AGPLv3 / Commercial Enterprise",    # [1]
+        f" enshark {SHARK_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise",  # [1]
         " Timestamp         : {0}",                                                      # [2]
         " Task              : {0}",                                                      # [3]
         " Engine/Cores      : {0}",                                                      # [4]

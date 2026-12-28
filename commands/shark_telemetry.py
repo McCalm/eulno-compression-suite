@@ -5,14 +5,15 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       CLI Telemetry, Header/Summary Renderer & Win32 SHM TUI Bridge
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 08:10
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-28 01:15
 #
 # DESCRIPTION:  Isolated CLI presentation and progress/ETA telemetry layer.
 #               Strict 78-column layout with Timestamp on top, models/ governance
 #               status, smoothed EWMA/in-flight ETA engine, live AI decision tag,
 #               and Win32 SHM console buffer bridge for enshark_cli.exe.
 # ==============================================================================
+
 
 import os
 import sys
@@ -105,11 +106,29 @@ def enable_windows_ansi() -> bool:
     return False
 
 def compact_path(path_str: str, max_len: int = 56) -> str:
-    if len(path_str) <= max_len or max_len < 10:
-        return path_str
+    """Standard path & filename display formatter used across the entire program
+    (including Source, Output, and Current File). Preserves the full filename
+    whenever possible and abbreviates only the parent directory with '...'."""
+    clean = path_str.replace("\r", " ").replace("\n", " ").strip()
+    if len(clean) <= max_len:
+        return clean
+    if max_len < 10:
+        return clean[:max_len]
+
+    last_slash = max(clean.rfind("/"), clean.rfind("\\"))
+    if last_slash >= 0:
+        sep = clean[last_slash]
+        dir_part = clean[:last_slash]
+        file_part = clean[last_slash + 1 :]
+        if file_part and (len(file_part) + 4) <= max_len:
+            rem_dir = max_len - len(file_part) - 4
+            if rem_dir >= 3 and len(dir_part) >= rem_dir:
+                return f"{dir_part[:rem_dir]}...{sep}{file_part}"
+            return f"...{sep}{file_part}"
+
     keep_l = (max_len - 3) // 2
     keep_r = max_len - 3 - keep_l
-    return f"{path_str[:keep_l]}...{path_str[-keep_r:]}"
+    return f"{clean[:keep_l]}...{clean[-keep_r:]}"
 
 _CORE_TYPE_TAGS = {
     "CORE_00_RAW_ENTROPY": "RawBypass",
@@ -194,10 +213,22 @@ def print_header_block(
         require_brain=not task_name.lower().startswith("extract"),
         allow_custom=bool(tel.get("use_binary", False)),
     )
+    
     init_pool = _compact_mem_pool(tel.get("mem_pool_line", tel["ram_line"]))
     now_str = time.strftime("%a %Y-%m-%d %H:%M:%S")
     cache_clean = str(tel["cache_line"]).replace("L1d:", "L1:")
-    default_lbl = "Extracting archive..." if task_name.lower().startswith("extract") else ("Scanning & Bundling files..." if "directory" in task_name.lower() else os.path.basename(src_path))
+    is_extract_task = task_name.lower().startswith("extract")
+    tui_active = bool(os.environ.get("ENSHARK_CLI_SHM", "").strip())
+    if tui_active:
+        row_title = "Current File"
+        default_lbl = "Extracting archive..." if is_extract_task else ("Scanning & Bundling files..." if "directory" in task_name.lower() else os.path.basename(src_path))
+    else:
+        row_title = "Current Plan"
+        default_lbl = (
+            "Extracting, Verifying & Restoring file(s)..."
+            if is_extract_task
+            else "Scanning, Bundling & Compressing file(s)..."
+        )
     init_file = compact_path(str(tel.get("current_file", default_lbl)), 56)
     print("=" * 78)
     print(f" enshark {version_str} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
@@ -210,8 +241,9 @@ def print_header_block(
     print(f" Memory Pool       : {init_pool[:56]}")
     print(f" Source            : {compact_path(os.path.abspath(src_path), 56)}")
     print(f" Output            : {compact_path(os.path.abspath(dst_path), 56)}")
-    print(f" Current File      : {init_file:<56}")
+    print(f" {row_title:<17} : {init_file:<56}")
     print("=" * 78)
+
     if smr.NATIVE_MATH_LIBRARY is None:
         raise SharkUserError("Required native C99 backend missing in dll\\ directory: shark_math.dll")
 
@@ -502,15 +534,28 @@ class LiveProgressTicker:
                 rate_str = f"{real_bps / 1024.0:5.1f} KB/s"
 
             dots = "." * (int(now * 2.0) % 4)
-            c_part = (
-                f"{min(self.c_tot, self.c_idx + 1)}{dots:<3}{self.c_idx}/{self.c_tot}"
-                if (self.c_tot > 0 and not self.finished)
-                else (f"{self.c_idx}/{self.c_tot}" if self.c_tot > 0 else f"1{dots:<3}active")
-            )
+            if self.c_tot > 0:
+                if not self.finished:
+                    c_part = f"{min(self.c_tot, self.c_idx + 1)}{dots:<3}{self.c_idx}/{self.c_tot}"
+                else:
+                    unit_tag = " files" if active_core_str == "Restore Files" else ""
+                    c_part = f"{self.c_idx}/{self.c_tot}{unit_tag}"
+            elif self._max_file_num > 0:
+                c_part = f"{self._max_file_num}{dots:<3}files"
+            else:
+                c_part = f"scanning{dots}"
+
             pool_clean = _compact_mem_pool(mem_live_txt)
             pool_row = f" Memory Pool       : {pool_clean[:56]:<56}" if pool_clean else ""
-            file_row = f" Current File      : {compact_path(self.cur_file or 'Processing stream...', 56):<56}"
+            if final_state == 2:
+                disp_file = "Done"
+            elif self.tag.startswith("EXTRACT") and self.c_tot > 0 and active_core_str != "Restore Files":
+                disp_file = f"Decompressing stream ({min(self.c_tot, self.c_idx + 1)}/{self.c_tot} chunks)..."
+            else:
+                disp_file = self.cur_file or "Processing stream..."
+            file_row = f" Current File      : {compact_path(disp_file, 56):<56}"
             time_row = f" Timestamp         : {time.strftime('%a %Y-%m-%d %H:%M:%S'):<56}"
+
             stat_row = f" [{self.tag.strip():<8}] {pct:5.1f}% : ({c_part:<11}) | {active_core_str[:14]:<14} | {elapsed:5.1f}s | {rate_str.strip():>9}"[:78]
             self.printed_any = True
             if self.shm.active:
@@ -522,8 +567,9 @@ class LiveProgressTicker:
                     c_tag = f" | C:{c_part_m}"
                 base_cmd = f" [{self.tag.strip()}] {pct:5.1f}% ({c_part}) | {elapsed:4.1f}s | {rate_str.strip()}{c_tag}"
                 rem_w = 76 - len(base_cmd) - 3
-                file_suffix = f" | {compact_path(self.cur_file, rem_w)}" if (self.cur_file and rem_w >= 10) else ""
-                print(f"\r{(base_cmd + file_suffix)[:76]:<76}", end="", flush=True)
+                stage_lbl = active_core_str if active_core_str else "Processing"
+                stage_suffix = f" | {stage_lbl[:rem_w]}" if rem_w >= 8 else ""
+                print(f"\r{(base_cmd + stage_suffix)[:76]:<76}", end="", flush=True)
 
 if __name__ == "__main__":
     import io

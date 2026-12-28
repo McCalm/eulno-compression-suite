@@ -5,8 +5,8 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       CLI Pack/Extract Orchestrator, ENSH v1 Bundler & Self-Test Suite
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-25 21:20
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-27 23:35
 #
 # DESCRIPTION:  Official CLI entry-point for enshark (.elp8). Implements the canonical
 #               flags (-c, -x, -o, -m, -e, -f, -u, -bi, --self-test, --key-file),
@@ -58,8 +58,10 @@ from shark_ai_brain import (
 
 
 from shark_abbrevs import print_shorts_glossary
+
 from shark_config import (
     SHARK_CLI_BANNER,
+    SHARK_VERSION,
     TELEMETRY_POLICY,
     SharkUserError,
     get_mode_profile,
@@ -93,7 +95,6 @@ from shark_telemetry import (
     print_summary_telemetry,
 )
 
-SHARK_VERSION = "v2.1.0-beta"
 ENSH_MAGIC = b"ENSH"
 ENSH_VERSION = 1
 
@@ -303,13 +304,26 @@ def _ai_rank_ensh_files(
             ranked.append((1, 0, 100, 100, rel_f, full_f, f_sz))
             continue
 
+ #       top, _, _ = brain.predict_pyramid_action(s36, mode=mode)
+ #       is_bypass = 1 if top.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01 else 0
+ #       ext_low = os.path.splitext(rel_f)[1].lower()
+ #       sort_grp = (int(top.core_class_id) << 24) | (int(top.collector_id) << 16) | int(top.action_index)
+ #       ranked.append((is_bypass, sort_grp, ext_low, int(s36[1]) // 40, rel_f, full_f, f_sz))
+
+ #   ranked.sort(key=lambda t: (t[0], t[1], t[2], t[3], t[4]))
+ #   return ranked
+
         top, _, _ = brain.predict_pyramid_action(s36, mode=mode)
         is_bypass = 1 if top.collector_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01 else 0
-        ranked.append((is_bypass, int(top.action_index), int(s36[1]) // 40, int(s36[2]) // 40, rel_f, full_f, f_sz))
+        if normalize_mode_name(mode) == "fast":
+            ext_low = os.path.splitext(rel_f)[1].lower()
+            sort_grp = (int(top.core_class_id) << 24) | (int(top.collector_id) << 16) | int(top.action_index)
+            ranked.append((is_bypass, sort_grp, ext_low, int(s36[1]) // 40, rel_f, full_f, f_sz))
+        else:
+            ranked.append((is_bypass, int(top.action_index), int(s36[1]) // 40, int(s36[2]) // 40, rel_f, full_f, f_sz))
 
     ranked.sort(key=lambda t: (t[0], t[1], t[2], t[3], t[4]))
     return ranked
-
 
 def bundle_directory_ensh(
     src_dir: str, out_stream, progress_cb=None, cancel_event=None,
@@ -500,9 +514,12 @@ def extract_directory_ensh(in_stream, out_dir: str, progress_cb=None, cancel_eve
             os.makedirs(os.path.dirname(dst_f), exist_ok=True)
             shutil.copyfile(src_ref, dst_f)
             restored_files.append(dst_f)
+            if progress_cb is not None and (idx % 8 == 0 or idx == num_entries - 1):
+                progress_cb(idx + 1, num_entries, 0, 0, "Restore Files", f"({idx + 1}/{num_entries}) {rel_p}")
             continue
 
         if etype != ENSH_ENTRY_FILE:
+
             raise SharkUserError(f"Unknown ENSH entry type: {etype}")
 
         sz_b = in_stream.read(8)
@@ -558,7 +575,7 @@ def extract_directory_ensh(in_stream, out_dir: str, progress_cb=None, cancel_eve
 
         restored_files.append(dst_f)
         if progress_cb is not None and (idx % 8 == 0 or idx == num_entries - 1):
-            progress_cb(idx + 1, num_entries, 0, 0, "Restore Files", rel_p)
+            progress_cb(idx + 1, num_entries, 0, 0, "Restore Files", f"({idx + 1}/{num_entries}) {rel_p}")
 
     return num_entries
 
@@ -776,85 +793,120 @@ def _run_compress_cli(args, ini_cfg: dict, norm_mode: str, auth_key: bytes | Non
     dst = args.out_path if args.out_path else (src.rstrip("/\\") + ".elp8")
     if not dst.lower().endswith(".elp8"):
         dst += ".elp8"
+    abs_dst = os.path.abspath(dst)
     if os.path.realpath(src) == os.path.realpath(dst):
         raise SharkUserError("Input and output paths must differ.")
-    if os.path.exists(dst) and not args.force:
-        raise FileExistsError(os.path.abspath(dst))
+    if os.path.islink(abs_dst):
+        raise SharkUserError(f"Symlink target rejected: {abs_dst}")
+    if os.path.exists(abs_dst) and not args.force:
+        raise FileExistsError(abs_dst)
 
-    enforce_bsi = bool(ini_cfg["bsi_password_policy"])
-    pw = _prompt_new_vault_password(enforce_bsi=enforce_bsi) if args.encrypt else None
-    if pw and not HAS_SHARK_VAULT:
-        raise SharkUserError("shark_vault.dll is required for Argon2id + XChaCha20-Poly1305 encryption.")
-    vault_str = ("XChaCha20 (BSI)" if enforce_bsi else "XChaCha20 (Custom)") if pw else ("HMAC-SHA512" if auth_key else "OFF (RFC Plain)")
+    os.makedirs(os.path.dirname(abs_dst), exist_ok=True)
+    tmp_dst = abs_dst + ".tmp"
+    if os.path.islink(tmp_dst):
+        raise SharkUserError(f"Symlink temporary target rejected: {tmp_dst}")
 
-    is_dir = os.path.isdir(src)
-    est_bytes = 0 if is_dir else os.path.getsize(src)
-    workers, eff_chunk_sz, sc, _ = resolve_office_hardware_plan(est_bytes, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
-    tel = get_hardware_telemetry(workers, norm_mode, sc, False, False, chunk_size=eff_chunk_sz)
-    tel["use_binary"] = bool(args.use_binary)
-    print_header_block(SHARK_VERSION, "Compress Directory" if is_dir else "Compress File", src, dst, norm_mode, sc, workers, vault_str, tel)
-
-    prog_root = _CMD_DIR
-    live_core = mp.Value("i", 0, lock=False)
-    rate_mbps = float(TELEMETRY_POLICY["mode_mbps_per_core"].get(norm_mode, 4.5)) * max(1, workers)
-    init_lbl = "Scanning & Bundling files..." if is_dir else os.path.basename(src)
-    ticker = LiveProgressTicker("COMPRESS", max(1, est_bytes), est_mb_per_sec=rate_mbps, workers=workers, live_core_val=live_core, initial_file=init_lbl)
-    cancel_evt = threading.Event()
-    t0 = time.perf_counter()
-    tmp_files: list[str] = []
-
-    def _mk_temp(prefix: str):
-        fd, p = tempfile.mkstemp(prefix=prefix, suffix=".tmp")
-        os.close(fd)
-        tmp_files.append(p)
-        return open(p, "w+b")
-
-    ticker.start()
-    try:
-        fcnt = 0
-        display_orig_len = est_bytes
-        plan_sizes: list[int] | None = None
-        plan_labels: list[str] | None = None
-        gt_rec = GroundTruthRecorder(enabled=bool(args.extra_debug), debug_manifest=bool(args.extra_debug))
-
-        if is_dir:
-            ensh_stream = _mk_temp("shark_ensh_")
-            stream_len, raw_tot, fcnt, plan_sizes, plan_labels, anchor_hash = bundle_directory_ensh(
-                src, ensh_stream, progress_cb=ticker.update, cancel_event=cancel_evt,
-                chunk_size_hint=eff_chunk_sz, gt_recorder=gt_rec, mode=norm_mode,
-            )
-            display_orig_len = raw_tot
-            work_stream = ensh_stream
-        else:
-            work_stream = open(os.path.realpath(src), "rb")
-            stream_len = est_bytes
-            anchor_hash = _compute_file_sha512(work_stream, stream_len)
-
+    def _acquire_exclusive_tmp(p_tmp: str) -> int:
         try:
-            mode_allows_b2 = bool(get_mode_profile(norm_mode).get("use_b2", False))
-            if mode_allows_b2 and holo_pyrrha_scout.should_activate(stream_len):
-                pyr_stream = _mk_temp("shark_pyr_")
-                b2_rep = holo_pyrrha_scout.compact_stream(work_stream, pyr_stream, stream_len)
-                if b2_rep["dedup_saved_bytes"] > (512 * 1024):
-                    stream_len = int(b2_rep["compacted_bytes"])
-                    anchor_hash = _compute_file_sha512(pyr_stream, stream_len)
-                    if plan_sizes:
-                        gt_rec.remap_with_b2(b2_rep.get("ref_records", []), header_prefix_bytes=b2_rep.get("header_prefix_bytes"))
-                        plan_sizes = holo_pyrrha_scout.remap_chunk_plan(
-                            plan_sizes, b2_rep.get("ref_records", []), stream_len,
-                            min(eff_chunk_sz, 64 * 1024 * 1024), header_prefix_bytes=b2_rep.get("header_prefix_bytes"),
-                        )
-                    work_stream.close()
-                    work_stream = pyr_stream
-            work_stream.seek(0)
-            gt_manifest_path = None
-            if is_dir and plan_sizes:
-                ticker.set_plan_weights(_build_chunk_weights(work_stream, plan_sizes, norm_mode))
-                gt_manifest_path = gt_rec.finalize_manifest(plan_sizes)
-                if gt_manifest_path:
-                    tmp_files.append(gt_manifest_path)
-            os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-            with open(dst, "w+b") as out_f:
+            fd = os.open(p_tmp, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        except FileExistsError:
+            if not args.force:
+                raise SharkUserError(f"Target archive '{abs_dst}' is locked or has an unfinished temporary file '{p_tmp}'.")
+            try:
+                fd = os.open(p_tmp, os.O_RDWR)
+            except OSError:
+                raise SharkUserError(f"Target archive '{abs_dst}' is currently locked by another running enshark process.")
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            return fd
+        except OSError:
+            os.close(fd)
+            raise SharkUserError(f"Target archive '{abs_dst}' is currently locked by another running enshark process.")
+
+    out_fd = _acquire_exclusive_tmp(tmp_dst)
+    out_f = os.fdopen(out_fd, "w+b")
+    committed = False
+    try:
+        enforce_bsi = bool(ini_cfg["bsi_password_policy"])
+        pw = _prompt_new_vault_password(enforce_bsi=enforce_bsi) if args.encrypt else None
+        if pw and not HAS_SHARK_VAULT:
+            raise SharkUserError("shark_vault.dll is required for Argon2id + XChaCha20-Poly1305 encryption.")
+        vault_str = ("XChaCha20 (BSI)" if enforce_bsi else "XChaCha20 (Custom)") if pw else ("HMAC-SHA512" if auth_key else "OFF (RFC Plain)")
+
+        is_dir = os.path.isdir(src)
+        est_bytes = 0 if is_dir else os.path.getsize(src)
+        workers, eff_chunk_sz, sc, _ = resolve_office_hardware_plan(est_bytes, norm_mode, args.single_core, args.g8_scale, args.chunk_size)
+        tel = get_hardware_telemetry(workers, norm_mode, sc, False, False, chunk_size=eff_chunk_sz)
+
+        tel["use_binary"] = bool(args.use_binary)
+        print_header_block(SHARK_VERSION, "Compress Directory" if is_dir else "Compress File", src, dst, norm_mode, sc, workers, vault_str, tel)
+
+        prog_root = _CMD_DIR
+        live_core = mp.Value("i", 0, lock=False)
+        rate_mbps = float(TELEMETRY_POLICY["mode_mbps_per_core"].get(norm_mode, 4.5)) * max(1, workers)
+        init_lbl = "Scanning & Bundling files..." if is_dir else os.path.basename(src)
+        ticker = LiveProgressTicker("COMPRESS", max(1, est_bytes), est_mb_per_sec=rate_mbps, workers=workers, live_core_val=live_core, initial_file=init_lbl)
+        cancel_evt = threading.Event()
+        t0 = time.perf_counter()
+        tmp_files: list[str] = []
+
+        def _mk_temp(prefix: str):
+            fd, p = tempfile.mkstemp(prefix=prefix, suffix=".tmp")
+            os.close(fd)
+            tmp_files.append(p)
+            return open(p, "w+b")
+
+        ticker.start()
+        try:
+            fcnt = 0
+            display_orig_len = est_bytes
+            plan_sizes: list[int] | None = None
+            plan_labels: list[str] | None = None
+            gt_rec = GroundTruthRecorder(enabled=bool(args.extra_debug), debug_manifest=bool(args.extra_debug))
+
+            if is_dir:
+                ensh_stream = _mk_temp("shark_ensh_")
+                stream_len, raw_tot, fcnt, plan_sizes, plan_labels, anchor_hash = bundle_directory_ensh(
+                    src, ensh_stream, progress_cb=ticker.update, cancel_event=cancel_evt,
+                    chunk_size_hint=eff_chunk_sz, gt_recorder=gt_rec, mode=norm_mode,
+                )
+                display_orig_len = raw_tot
+                work_stream = ensh_stream
+            else:
+                work_stream = open(os.path.realpath(src), "rb")
+                stream_len = est_bytes
+                anchor_hash = _compute_file_sha512(work_stream, stream_len)
+
+            try:
+                mode_allows_b2 = bool(get_mode_profile(norm_mode).get("use_b2", False))
+                if mode_allows_b2 and (is_dir or stream_len >= 256 * 1024 * 1024) and holo_pyrrha_scout.should_activate(stream_len):
+                    pyr_stream = _mk_temp("shark_pyr_")
+                    b2_rep = holo_pyrrha_scout.compact_stream(work_stream, pyr_stream, stream_len)
+                    if b2_rep["dedup_saved_bytes"] > (512 * 1024):
+                        stream_len = int(b2_rep["compacted_bytes"])
+                        anchor_hash = _compute_file_sha512(pyr_stream, stream_len)
+                        if plan_sizes:
+                            gt_rec.remap_with_b2(b2_rep.get("ref_records", []), header_prefix_bytes=b2_rep.get("header_prefix_bytes"))
+                            plan_sizes = holo_pyrrha_scout.remap_chunk_plan(
+                                plan_sizes, b2_rep.get("ref_records", []), stream_len,
+                                min(eff_chunk_sz, 64 * 1024 * 1024), header_prefix_bytes=b2_rep.get("header_prefix_bytes"),
+                            )
+                        work_stream.close()
+                        work_stream = pyr_stream
+                work_stream.seek(0)
+                gt_manifest_path = None
+                if is_dir and plan_sizes:
+                    ticker.set_plan_weights(_build_chunk_weights(work_stream, plan_sizes, norm_mode))
+                    gt_manifest_path = gt_rec.finalize_manifest(plan_sizes)
+                    if gt_manifest_path:
+                        tmp_files.append(gt_manifest_path)
                 stats = compress_file_stream(
                     work_stream, out_f, stream_len, anchor_hash, chunk_size=eff_chunk_sz, auth_key=auth_key, password=pw,
                     single_core=bool(args.single_core), progress_cb=ticker.update, mode=norm_mode, g8_scale=sc,
@@ -862,14 +914,32 @@ def _run_compress_cli(args, ini_cfg: dict, norm_mode: str, auth_key: bytes | Non
                     log_dir=prog_root if args.extra_debug else None, gt_manifest_path=gt_manifest_path,
                     allow_custom_brain=bool(args.use_binary),
                 )
+                out_f.flush()
                 comp_sz = out_f.tell()
+                out_f.close()
+                if os.path.islink(abs_dst):
+                    raise SharkUserError(f"Symlink target rejected before atomic commit: {abs_dst}")
+                os.replace(tmp_dst, abs_dst)
+                committed = True
+            finally:
+                work_stream.close()
         finally:
-            work_stream.close()
+            ticker.stop()
+            for tp in tmp_files:
+                try:
+                    os.remove(tp)
+                except OSError:
+                    pass
     finally:
-        ticker.stop()
-        for tp in tmp_files:
+        try:
+            if not out_f.closed:
+                out_f.close()
+        except OSError:
+            pass
+        if not committed:
             try:
-                os.remove(tp)
+                if os.path.exists(tmp_dst) and not os.path.islink(tmp_dst):
+                    os.remove(tmp_dst)
             except OSError:
                 pass
 
@@ -904,9 +974,10 @@ def _run_extract_cli(args, auth_key: bytes | None) -> None:
 
     est_orig, est_mbps = estimate_extract_profile(src, workers)
     live_core = mp.Value("i", 0, lock=False)
-    ticker = LiveProgressTicker("EXTRACT ", est_orig, est_mb_per_sec=est_mbps, workers=workers, live_core_val=live_core, initial_file="Extracting archive...")
+    ticker = LiveProgressTicker("EXTRACT ", est_orig, est_mb_per_sec=est_mbps, workers=workers, live_core_val=live_core, initial_file=os.path.basename(src))
 
     cancel_evt = threading.Event()
+
     t0 = time.perf_counter()
     tmp_files: list[str] = []
 
