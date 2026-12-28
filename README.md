@@ -48,7 +48,7 @@ tags:
 
 **Quick Links:** [🌐 Project Website (enshark.org)](https://enshark.org) · [🌐 Archive Portal (eulno.org)](https://eulno.org) · [🔑 Official `SBW1` Fingerprints](SBW1_OFFICIAL_FINGERPRINTS.md) · [🧠 AI Brain Spec (EN)](docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md) · [🧠 KI-Gehirn Spezifikation (DE)](docs/manual/ENSHARK_SPEC_AI_BRAIN_DE.md) · [📖 Functional Reference (EN)](docs/manual/ENSHARK_FUNCTIONAL_REFERENCE_EN.md) · [📖 Funktionsreferenz (DE)](docs/manual/ENSHARK_FUNKTIONSREFERENZ_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml) · [🏛️ Zenodo DOI (`10.5281/zenodo.24521151`)](https://doi.org)
 
-**Overview (`v2.1.0-beta` — 3D Tetrahedron Pyramid AI, 23 Bijective 32-KiB L1 Operators & 7 Native C99 Collectors):** **enshark** is a lossless file archiver and deterministic compression engine built on **pure integer arithmetic ($\mathbb{Z}$, zero floating-point math, zero GPU VRAM required)**. Designed to pack individual files as well as complete directory trees into self-verifying `.elp8` archives, **enshark** aims for high storage density on structured data while leaving incompressible streams untouched. Instead of applying one single algorithm to every block, it pairs a **phase-free Gear-Hash CDC deduplication scout (`shark_deduplicate.dll`)** and an **autonomous 3D Tetrahedron Pyramid AI Brain (`SBW2 v4` / `PRV1`-sealed)** with **23 bijective 32-KiB L1-cache operators (`OP_00..OP_22`)** and **7 fundamental C99 entropy collectors (`COL_00..COL_06`)**, dynamically composing multi-step pipelines (`SP20` framing) per chunk.
+**Overview (`v2.1.1-beta` — 3D Tetrahedron Pyramid AI, 23 Bijective 32-KiB L1 Operators & 7 Native C99 Collectors):** **enshark** is a lossless file archiver and deterministic compression engine built on **pure integer arithmetic ($\mathbb{Z}$, zero floating-point math, zero GPU VRAM required)**. Designed to pack individual files as well as complete directory trees into self-verifying `.elp8` archives, **enshark** aims for high storage density on structured data while leaving incompressible streams untouched. Instead of applying one single algorithm to every block, it pairs a **phase-free Gear-Hash CDC deduplication scout (`shark_deduplicate.dll`)** and an **autonomous 3D Tetrahedron Pyramid AI Brain (`SBW2 v4` / `PRV1`-sealed)** with **23 bijective 32-KiB L1-cache operators (`OP_00..OP_22`)** and **7 fundamental C99 entropy collectors (`COL_00..COL_06`)**, dynamically composing multi-step pipelines (`SP20` framing) per chunk.
 
 ---
 
@@ -79,7 +79,7 @@ Unlike conventional archivers that apply a single fixed compression method acros
 
 ---
 
-## Key Architectural Pillars (`v2.1.0-beta`)
+## Key Architectural Pillars (`v2.1.1-beta`)
 
 * **Autonomous 3D Tetrahedron Pyramid AI Controller (`commands/shark_ai_brain.py`, `SBW2 v4` / `PRV1`):**
   * **Zero File-Extension Rules (`S00..S35` Signal Physics):** Instead of hardcoded extension heuristics (`if .txt ... else if .dll ...`), the C99 sensor engine extracts a **36-feature pure-integer geometry & signal-physics vector (`S00..S35`)** ($H_0..H_8$ entropy, 2nd-order curvature, `IEEE-754` float lane structure, `E8/E9` call density, dominant stride, and a 4-element causal `Z4` cross-chunk baton memory) to perceive data structure directly.
@@ -148,7 +148,7 @@ enshark_cli.exe -bi
 
 ## Glossary & Key Abbreviations
 
-| Term / Acronym | Full Name | Role in **enshark** (`v2.1.0-beta`) |
+| Term / Acronym | Full Name | Role in **enshark** (`v2.1.1-beta`) |
 | :--- | :--- | :--- |
 | **`ELP8`** | *8-Partition Binary Container* | Big-Endian binary archive format (`.elp8`) with 88B / 152B master header and `SHA-512` anchor. |
 | **`ENSH`** | *enshark Directory Stream* | 16-byte aligned streaming directory format (`commands/shark_ensh_stream.py`) supporting `SHA-512` deduplication and multi-file bundling. |
