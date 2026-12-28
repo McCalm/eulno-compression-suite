@@ -1,5 +1,5 @@
 
-# enshark (`v1.4.25-beta`) — `shark_brain.bin` (`SBW1`) Training & Telemetry Guide
+# enshark (`v2.1.1-beta`) — `shark_brain.bin` (`SBW1`) Training & Telemetry Guide
 
 This guide documents the CLI options of `forge/brain_train.py` and explains every column of the real-time measurement and training telemetry tables for the deterministic pure-integer AI Brain (**`SBW1`**, `28 → 32 ReLU → 90`, `Q16`, `0 Float`, `0 VRAM`).
 

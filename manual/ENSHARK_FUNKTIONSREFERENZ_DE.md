@@ -1,16 +1,16 @@
 
-# Release v2.1.0-beta: enshark — Intelligentes, KI-gesteuertes Packprogramm für verlustfreie Datenkompression (`.elp8`)
+# Release v2.1.1-beta: enshark — Intelligentes, KI-gesteuertes Packprogramm für verlustfreie Datenkompression (`.elp8`)
 
 ##### (`CODENAME: EULNO`)
 
 **Funktionsreferenz & Benutzerhandbuch (Functional Reference & User Guide)**
 
-* **Software-Stand:** `enshark` Engine & CLI Suite `v2.1.0-beta` (`.elp8`)
+* **Software-Stand:** `enshark` Engine & CLI Suite `v2.1.1-beta` (`.elp8`)
 * **Standardisierung:** Konform zu IETF Internet-Draft `draft-heilos-eulno-elp8-00`
 * **Autor & Projektleitung:** Robin Heilos (McCalm)
 * **Projekt-Portale:** https://enshark.org | https://eulno.org | Hugging Face | GitHub
 * **Lizenz:** GNU Affero General Public License v3.0 (`GNU AGPLv3`) / Kommerzielle Enterprise-Lizenz
-* **Dokumentenstatus:** Deutsche Referenzfassung (Stand: Dezember 2026 · Release `v2.1.0-beta` · `SBW2 v4`)
+* **Dokumentenstatus:** Deutsche Referenzfassung (Stand: Dezember 2026 · Release `v2.1.1-beta` · `SBW2 v4`)
 
 ---
 
@@ -672,12 +672,12 @@ In **Version `v1.4.25-beta`** erhält **enshark** eine vollständige vierstufige
 - **4. Intelligente Container-Vorfilter (`PE-BCJ` & `Pre-Inflate`):**
   Vor der Blockkompression normalisiert `shark_pe_normalizer.dll` x86/x86-64-Sprungadressen (`0xE8`/`0xE9`) in ausführbaren Programmen und Bibliotheken (`.exe`, `.dll`) bijektiv in ℤ/2³²ℤ, während `shark_preinflate.dll` eingebettete `RFC-1951`-Deflate-Ströme in `ZIP`/`DOCX`/`XLSX`/`JAR`/`APK`-Containern (`EZIP`) bitgenau entfaltet und beim Entpacken wieder `SHA-512`-identisch rekonstruiert.
 
-### 2.10 Ausbaustufe v2.1.0-beta: 3D-Tetraeder-Pyramiden-KI (`SBW2`), 23 L1-Operatoren & 7 C99-Sammler
+### 2.10 Ausbaustufe v2.1.1-beta: 3D-Tetraeder-Pyramiden-KI (`SBW2`), 23 L1-Operatoren & 7 C99-Sammler
 
-In **Version `v2.1.0-beta`** führt **enshark** die bisherigen Einzelgänge (`G0` bis `G13` sowie `B1`) in einer hochmodularen, zweistufigen Baukasten-Architektur zusammen, die vollständig im L1-/L2-Prozessor-Cache und in reiner Ganzzahlarithmetik (ℤ, `0 Float`, `0 VRAM`) arbeitet:
+In **Version `v2.1.1-beta`** führt **enshark** die bisherigen Einzelgänge (`G0` bis `G13` sowie `B1`) in einer hochmodularen, zweistufigen Baukasten-Architektur zusammen, die vollständig im L1-/L2-Prozessor-Cache und in reiner Ganzzahlarithmetik (ℤ, `0 Float`, `0 VRAM`) arbeitet:
 
 - **1. Das Bild im Kopf: Vom starren Einzelgang zum freien Werkzeugkasten (`OP_00..OP_22` → `COL_00..COL_06`):**
-  Statt jeden Baustein fest an einen einzigen Entropiekodierer zu ketten, trennt **enshark `v2.1.0-beta`** die **Vorordnung** von der **eigentlichen Verdichtung** – und protokolliert die gewählte Kette selbsterklärend im kompakten **`SP20`-Chunk-Rahmen** (`b"SP20" + n_ops + col_id + ops`):
+  Statt jeden Baustein fest an einen einzigen Entropiekodierer zu ketten, trennt **enshark `v2.1.1-beta`** die **Vorordnung** von der **eigentlichen Verdichtung** – und protokolliert die gewählte Kette selbsterklärend im kompakten **`SP20`-Chunk-Rahmen** (`b"SP20" + n_ops + col_id + ops`):
   - **Stufe 1 – 23 bijektive 32-KiB-L1-Operatoren (`OP_00..OP_22` in `dll/shark_math.c`):**
     Alle 23 reversiblen Transformationen (`IDENT`, `CURV1`, `CURV2`, `CURV1_4`, `CURV2_4`, `CURV1_8`, `ZIGZAG`, `NIBBLE`, `BITPLANE`, `TETRA3D`, `HELIX3D`, `E8E9`, `FP32`, `GRAY3`, `HAAR`, `SIMPLEX2D`, `XOR4`, `XOR8`, `AFFINE`, `MTF256`, `PRIME251`, `PHASE4`, `HOLOSPLIT`) operieren innerhalb L1-Cache-großer 32-KiB-Kacheln (Φ⁻¹(Φ(X)) = X) und lassen sich bis zu **8 Schritte hintereinander** kombinieren.
   - **Stufe 2 – 7 fundamentale C99-Entropie-Sammler (`COL_00..COL_06` in `dll/shark_worker.c`):**
@@ -701,7 +701,7 @@ In **Version `v2.1.0-beta`** führt **enshark** die bisherigen Einzelgänge (`G0
 
 ### 2.11 Die 3D-Tetraeder-Klangschalen-Pyramide (`SBW2 v4`): Wie unsere KI aufgebaut ist und autonom entscheidet
 
-Das eigentliche Herzstück von **enshark (`v2.1.0-beta`)** ist kein einzelner Kompressionsalgorithmus und keine starre Sammlung von Dateiendungs-Regeln (`if .txt ... else if .dll ...`), sondern eine **echte, autonom entscheidende künstliche Intelligenz** in reiner Ganzzahlarithmetik (ℤ, `0 Float`, `0 VRAM`).
+Das eigentliche Herzstück von **enshark (`v2.1.1-beta`)** ist kein einzelner Kompressionsalgorithmus und keine starre Sammlung von Dateiendungs-Regeln (`if .txt ... else if .dll ...`), sondern eine **echte, autonom entscheidende künstliche Intelligenz** in reiner Ganzzahlarithmetik (ℤ, `0 Float`, `0 VRAM`).
 
 #### 1. Das Bild im Kopf: Eine vierseitige Pyramide aus drei Spezialisten und einem Dirigenten
 
@@ -767,7 +767,7 @@ Auf jedem Block arbeitet die KI wie ein erfahrener Bauleiter, der selbst entsche
 
 ### 2.12 Modell-Governance (`models/`), Autonomie-Budgets (`4 / 8 / 16`), `SBW2-IQ` & Wissenschaftlicher Echtheitsnachweis
 
-Um höchste Sicherheits-, Transparenz- und Qualitätsstandards im Produktivbetrieb sicherzustellen, ergänzt **enshark `v2.1.0-beta`** das `SBW2 v4`-Gehirn um vier verbindliche Architektur-Säulen:
+Um höchste Sicherheits-, Transparenz- und Qualitätsstandards im Produktivbetrieb sicherzustellen, ergänzt **enshark `v2.1.1-beta`** das `SBW2 v4`-Gehirn um vier verbindliche Architektur-Säulen:
 
 - **1. Kanonische Modell-Governance (`models/`) & `-u`-Schutzschalter:**
   - Alle aktiven Gewichtsmatrizen liegen ausschließlich im kanonischen Verzeichnis **`models/shark_brain_<FP16>.bin`** (für die aktuelle `SBW2 v4`-Architektur: `models/shark_brain_ffac90e6a48ad1e2.bin`), abgesichert gegen Symlinks und Pfadausbrüche (*Path Traversal*).
@@ -793,9 +793,9 @@ Um höchste Sicherheits-, Transparenz- und Qualitätsstandards im Produktivbetri
 
 **Hinweis zur Datensicherheit im Alltag:**
 
-**enshark (`v2.1.0-beta`)** sichert jeden Vorgang durch einen kryptografischen `SHA-512`-Fingerabdruck (Anchor Hash) und eine atomare Quarantäne-Prüfung ab.
+**enshark (`v2.1.1-beta`)** sichert jeden Vorgang durch einen kryptografischen `SHA-512`-Fingerabdruck (Anchor Hash) und eine atomare Quarantäne-Prüfung ab.
 
-Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und sowohl die geometrischen Grundlagen (`G0` bis `G6`) als auch die aktuellen `v2.1.0-beta`-Bausteine (`23 L1-Operatoren OP_00..OP_22`, `7 C99-Sammler COL_00..COL_06` und die 3D-Tetraeder-Pyramiden-KI `SBW2 v4`) von **enshark** kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten, Bit-Mixer oder Speichen-Teilungen kümmern. Die eingebaute `SBW2 v4`-KI und der MDL-Schiedsrichter übernehmen die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei oder deinen Ordner, und **enshark** wählt für jeden einzelnen Datenblock die optimale Pipeline.
+Nachdem wir in Kapitel 2 hinter die Kulissen geschaut und sowohl die geometrischen Grundlagen (`G0` bis `G6`) als auch die aktuellen `v2.1.1-beta`-Bausteine (`23 L1-Operatoren OP_00..OP_22`, `7 C99-Sammler COL_00..COL_06` und die 3D-Tetraeder-Pyramiden-KI `SBW2 v4`) von **enshark** kennengelernt haben, geht es nun in die tägliche Praxis. Die gute Nachricht vorweg: Im Alltag musst du dich weder um das Pascalsche Dreieck noch um Tetraeder-Koordinaten, Bit-Mixer oder Speichen-Teilungen kümmern. Die eingebaute `SBW2 v4`-KI und der MDL-Schiedsrichter übernehmen die gesamte Analyse vollautomatisch – du übergibst einfach deine Datei oder deinen Ordner, und **enshark** wählt für jeden einzelnen Datenblock die optimale Pipeline.
 
 ### 3.1 Die vier wichtigsten Grundbefehle und Optionen im Alltag
 
@@ -862,7 +862,7 @@ Damit im Alltag weder durch Bedienungsfehler noch durch beschädigte Dateien aus
 - **Schutz vor „Dekompressions-Bomben“:** Weil im `.elp8`-Kopfbereich sowohl die exakte Originalgröße als auch die zulässige Blockgröße fest verankert sind, bricht der Entpacker sofort ab, falls ein manipuliertes Archiv versucht, den Arbeitsspeicher unkontrolliert zu fluten.
 ## KAPITEL 4: EINORDNUNG, STÄRKENPROFIL & PHYSIKALISCHE GRENZEN
 
-Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von **enshark (`v2.1.0-beta`, `CODENAME: EULNO`)** gegenüber herkömmlichen Ein-Algorithmus-Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression?
+Nach dem Blick in die praktische Bedienung stellt sich für jeden Anwender und Fachleser die Frage: Wo liegt der besondere Mehrwert von **enshark (`v2.1.1-beta`, `CODENAME: EULNO`)** gegenüber herkömmlichen Ein-Algorithmus-Packprogrammen – und wo verlaufen die unverrückbaren Grenzen der Datenkompression?
 
 ### 4.1 Einordnung gegenüber klassischen Wörterbuch-Packprogrammen
 
@@ -1026,7 +1026,7 @@ In der Geschichte der Informatik tauchten immer wieder Versprechen auf, man kön
   Das mit einem 128-Byte-`SHA-512`-Header versiegelte binäre Gewichtsformat (`shark_brain.bin`) des frühen deterministischen KI-Gehirns (`commands/shark_ai_brain.py`), das über ein ganzzahlig quantisiertes `Q16`-MLP (`28 → 32 ReLU → 90`) einen `O(1)`-RAM-Ausführungsplan (`MasterPlan`) kompilierte (spezifiziert in `docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md` und `ENSHARK_SPEC_AI_BRAIN_DE.md`).
 
 - **SBW2 & PRV1 (`Shark Brain Weights v2` · 3D Tetrahedron Pyramid):**
-  Aktuelles KI-Gewichtsformat in **enshark `v2.1.0-beta`** (`models/shark_brain_ffac90e6a48ad1e2.bin`): Quantisiertes `Q16`-Ganzzahl-Netzwerk (`36 → 64 → 486` über 162 Aktionen) aus 3 spezialisierten Experten (`KI_NEG`, `KI_NEU`, `KI_POS` + `KI_APEX`), versiegelt durch das `PRV1`-Gegenbeweis-Manifest und eine 64-Byte-`SHA-512`-Signatur (`enshark_cli.exe -bi`).
+  Aktuelles KI-Gewichtsformat in **enshark `v2.1.1-beta`** (`models/shark_brain_ffac90e6a48ad1e2.bin`): Quantisiertes `Q16`-Ganzzahl-Netzwerk (`36 → 64 → 486` über 162 Aktionen) aus 3 spezialisierten Experten (`KI_NEG`, `KI_NEU`, `KI_POS` + `KI_APEX`), versiegelt durch das `PRV1`-Gegenbeweis-Manifest und eine 64-Byte-`SHA-512`-Signatur (`enshark_cli.exe -bi`).
 
 - **SBW2-IQ-BENCH-V1 (Deterministischer Ganzzahl-Intelligenz-Benchmark):**
   Normiertes Bewertungsverfahren (ℤ, `0 Float`, Skala `[70 .. 170]`) über 20 Referenz-Vektoren (8 Gold-Domänen, 8 Struktur-Holdouts und 4 aus dem `SHA-512`-Digest geseedete Anti-Overfitting-Vektoren), das Oracle-Effizienz, reale C99-Byte-Ersparnis, Bypass-Treffsicherheit und Klangschalen-Vitalität misst.
@@ -1038,7 +1038,7 @@ In der Geschichte der Informatik tauchten immer wieder Versprechen auf, man kön
   Ein nach dem Mathematiker Claude Shannon benanntes Maß für den Informationsgehalt und die Unordnung (Zufälligkeit) einer Datenfolge. Je höher die Entropie (maximal `8 Bit` pro Byte bei reinem Rauschen), desto weniger lässt sich eine Datei verlustfrei verkleinern.
 
 - **SP20 (`Stream Pipeline v2.0 Frame`):**
-  Selbsterklärender Chunk-Rahmen (`b"SP20" + n_ops + col_id + ops`) in **enshark `v2.1.0-beta`**, der mehrstufige bijektive Operator-Ketten (`OP_00..OP_22`, Tiefe `1..8`) mit jedem der 7 nativen C99-Entropie-Sammler (`COL_00..COL_06`) verbindet.
+  Selbsterklärender Chunk-Rahmen (`b"SP20" + n_ops + col_id + ops`) in **enshark `v2.1.1-beta`**, der mehrstufige bijektive Operator-Ketten (`OP_00..OP_22`, Tiefe `1..8`) mit jedem der 7 nativen C99-Entropie-Sammler (`COL_00..COL_06`) verbindet.
 
 - **Split-Probe (32-KiB-Testfahrt):**
   Ein Schnelltest-Verfahren von **enshark**, bei dem `16 KiB` vom Anfang und `16 KiB` aus der Mitte eines Datenblocks kombiniert werden, um Spezial-Transformationen realistisch zu testen, ohne von stiller Einleitung (z. B. bei Musikdateien) getäuscht zu werden.

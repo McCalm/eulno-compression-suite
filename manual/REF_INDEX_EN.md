@@ -1,5 +1,5 @@
 
-# enshark (.elp8) v2.1.0-beta — Canonical Mathematical & Algorithmic REF Index
+# enshark (.elp8) v2.1.1-beta — Canonical Mathematical & Algorithmic REF Index
 
 - **Project:** `enshark (.elp8)` — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault
 - **Author:** Robin Heilos (McCalm) `<mccalm@outlook.de>`

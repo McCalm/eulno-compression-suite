@@ -1,5 +1,5 @@
 
-# enshark (`v1.4.25-beta`) — Trainings- & Telemetrie-Leitfaden für `shark_brain.bin` (`SBW1`)
+# enshark (`v2.1.1-beta`) — Trainings- & Telemetrie-Leitfaden für `shark_brain.bin` (`SBW1`)
 
 Dieser kompakte Leitfaden beschreibt die Bedienung von `forge/brain_train.py` sowie die Bedeutung sämtlicher Spalten der Echtzeit-Mess- und Lern-Tabellen für das deterministische Ganzzahl-KI-Gehirn (**`SBW1`**, `28 → 32 ReLU → 90`, `Q16`, `0 Float`, `0 VRAM`).
 

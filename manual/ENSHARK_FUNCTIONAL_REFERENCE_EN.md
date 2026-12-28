@@ -1,16 +1,16 @@
 
-# Release v2.1.0-beta: enshark — Smart AI-Powered Lossless File Archiver & Compressor (`.elp8`)
+# Release v2.1.1-beta: enshark — Smart AI-Powered Lossless File Archiver & Compressor (`.elp8`)
 
 ##### (`CODENAME: EULNO`)
 
 **Functional Reference & User Guide**
 
-* **Software Version:** `enshark` Engine & CLI Suite `v2.1.0-beta` (`.elp8`)
+* **Software Version:** `enshark` Engine & CLI Suite `v2.1.1-beta` (`.elp8`)
 * **Standardization:** Compliant with IETF Internet-Draft `draft-heilos-eulno-elp8-00`
 * **Author & Project Lead:** Robin Heilos (McCalm)
 * **Project Portals:** https://enshark.org | https://eulno.org | Hugging Face | GitHub
 * **License:** GNU Affero General Public License v3.0 (`GNU AGPLv3`) / Commercial Enterprise License
-* **Document Status:** English Reference Edition (December 2026 · Release `v2.1.0-beta` · `SBW2 v4`)
+* **Document Status:** English Reference Edition (December 2026 · Release `v2.1.1-beta` · `SBW2 v4`)
 
 ---
 
@@ -673,12 +673,12 @@ In **version `v1.4.25-beta`**, **enshark** introduces a complete four-stage caus
 - **4. Intelligent Container Pre-Filters (`PE-BCJ` & `Pre-Inflate`):**
   Prior to block compression, `shark_pe_normalizer.dll` bijectively normalizes x86/x86-64 relative branch offsets (`0xE8`/`0xE9`) in executables and libraries (`.exe`, `.dll`) over ℤ/2³²ℤ, while `shark_preinflate.dll` reversibly unfolds embedded `RFC-1951` Deflate streams inside `ZIP`/`DOCX`/`XLSX`/`JAR`/`APK` containers (`EZIP`) with guaranteed `SHA-512` bit-identical restoration.
 
-### 2.10 Expansion v2.1.0-beta: 3D Tetrahedron Pyramid AI (`SBW2`), 23 L1 Operators & 7 C99 Collectors
+### 2.10 Expansion v2.1.1-beta: 3D Tetrahedron Pyramid AI (`SBW2`), 23 L1 Operators & 7 C99 Collectors
 
-In **version `v2.1.0-beta`**, **enshark** unifies the former individual gears (`G0` through `G13` as well as `B1`) into a highly modular, two-stage compositional architecture operating completely inside L1/L2 processor caches and pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`):
+In **version `v2.1.1-beta`**, **enshark** unifies the former individual gears (`G0` through `G13` as well as `B1`) into a highly modular, two-stage compositional architecture operating completely inside L1/L2 processor caches and pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`):
 
 - **1. The Mental Picture: From Fixed Gears to a Modular Toolbox (`OP_00..OP_22` → `COL_00..COL_06`):**
-  Instead of hard-wiring each transform to a single entropy coder, **enshark `v2.1.0-beta`** separates **structural pre-conditioning** from **entropy compression**—recording the exact recipe self-descriptively inside compact **`SP20` chunk frames** (`b"SP20" + n_ops + col_id + ops`):
+  Instead of hard-wiring each transform to a single entropy coder, **enshark `v2.1.1-beta`** separates **structural pre-conditioning** from **entropy compression**—recording the exact recipe self-descriptively inside compact **`SP20` chunk frames** (`b"SP20" + n_ops + col_id + ops`):
   - **Stage 1 – 23 Bijective 32-KiB L1 Operators (`OP_00..OP_22` in `dll/shark_math.c`):**
     All 23 invertible transforms (`IDENT`, `CURV1`, `CURV2`, `CURV1_4`, `CURV2_4`, `CURV1_8`, `ZIGZAG`, `NIBBLE`, `BITPLANE`, `TETRA3D`, `HELIX3D`, `E8E9`, `FP32`, `GRAY3`, `HAAR`, `SIMPLEX2D`, `XOR4`, `XOR8`, `AFFINE`, `MTF256`, `PRIME251`, `PHASE4`, `HOLOSPLIT`) operate inside L1-cache-sized 32-KiB tiles (Φ⁻¹(Φ(X)) = X) and can be chained up to **8 steps deep**.
   - **Stage 2 – 7 Fundamental C99 Entropy Collectors (`COL_00..COL_06` in `dll/shark_worker.c`):**
@@ -701,7 +701,7 @@ In **version `v2.1.0-beta`**, **enshark** unifies the former individual gears (`
   - **`enshark_cli.exe`:** Dedicated 78-column Win32 `ScreenBuffer` TUI host over Named Shared Memory for flicker-free, wrap-immune live telemetry.
 ### 2.11 The 3D Tetrahedron Singing-Bowl Pyramid (`SBW2 v4`): How Our AI Is Built and Steers Autonomously
 
-The true centerpiece of **enshark (`v2.1.0-beta`)** is neither a single compression algorithm nor a rigid collection of file-extension rules (`if .txt ... else if .dll ...`), but a **genuinely autonomous neural decision engine** implemented entirely in pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`).
+The true centerpiece of **enshark (`v2.1.1-beta`)** is neither a single compression algorithm nor a rigid collection of file-extension rules (`if .txt ... else if .dll ...`), but a **genuinely autonomous neural decision engine** implemented entirely in pure integer arithmetic (ℤ, `0 Float`, `0 VRAM`).
 
 #### 1. The Mental Picture: A Four-Point Pyramid of Three Specialists and One Conductor
 
@@ -767,7 +767,7 @@ On every chunk, the AI acts like an experienced site engineer deciding which "ex
 
 ### 2.12 Model Governance (`models/`), Autonomy Budgets (`4 / 8 / 16`), `SBW2-IQ` & Scientific Authenticity Proof
 
-To uphold strict security, transparency, and reproducibility standards in production, **enshark `v2.1.0-beta`** reinforces the `SBW2 v4` pyramid brain with four binding architectural pillars:
+To uphold strict security, transparency, and reproducibility standards in production, **enshark `v2.1.1-beta`** reinforces the `SBW2 v4` pyramid brain with four binding architectural pillars:
 
 - **1. Canonical Model Governance (`models/`) & the `-u` Guard:**
   - All active weight matrices reside exclusively inside the canonical directory **`models/shark_brain_<FP16>.bin`** (for the current `SBW2 v4` topology: `models/shark_brain_ffac90e6a48ad1e2.bin`), protected against symlinks and directory traversal.
@@ -792,9 +792,9 @@ To uphold strict security, transparency, and reproducibility standards in produc
 
 **Note on Everyday Data Safety:**
 
-**enshark (`v2.1.0-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
+**enshark (`v2.1.1-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
 
-Now that we have looked behind the scenes in Chapter 2 and met both the geometric fundamentals (`G0` through `G6`) and the current `v2.1.0-beta` building blocks (`23 L1 operators OP_00..OP_22`, `7 C99 collectors COL_00..COL_06`, and the 3D Tetrahedron Pyramid AI `SBW2 v4`) of **enshark**, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, bit-mixers, or spoke divisions. The built-in `SBW2 v4` AI and the MDL referee handle the entire analysis fully automatically—you simply pass in your file or folder, and **enshark** selects the optimal pipeline for every single data block.
+Now that we have looked behind the scenes in Chapter 2 and met both the geometric fundamentals (`G0` through `G6`) and the current `v2.1.1-beta` building blocks (`23 L1 operators OP_00..OP_22`, `7 C99 collectors COL_00..COL_06`, and the 3D Tetrahedron Pyramid AI `SBW2 v4`) of **enshark**, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, bit-mixers, or spoke divisions. The built-in `SBW2 v4` AI and the MDL referee handle the entire analysis fully automatically—you simply pass in your file or folder, and **enshark** selects the optimal pipeline for every single data block.
 
 ### 3.1 The Four Essential Core Commands in Daily Use
 
@@ -862,7 +862,7 @@ To prevent accidental data loss from user error or corrupted files downloaded fr
 
 ## CHAPTER 4: POSITIONING, STRENGTH PROFILE & PHYSICAL LIMITS
 
-After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of **enshark (`v2.1.0-beta`, `CODENAME: EULNO`)** compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
+After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of **enshark (`v2.1.1-beta`, `CODENAME: EULNO`)** compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
 
 ### 4.1 Positioning Relative to Classic Dictionary Archivers
 
@@ -1030,7 +1030,7 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   The 128-byte `SHA-512`-authenticated binary weight format (`shark_brain.bin`) of the early deterministic AI brain (`commands/shark_ai_brain.py`), executing a quantized `Q16` MLP (`28 → 32 ReLU → 90`) to compile a complete `O(1)`-RAM execution plan (`MasterPlan`) prior to worker launch (specified in `docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md` and `ENSHARK_SPEC_AI_BRAIN_DE.md`).
 
 - **`SBW2` & `PRV1` (`Shark Brain Weights v2` · 3D Tetrahedron Pyramid):**
-  Current AI weight format in **enshark `v2.1.0-beta`** (`models/shark_brain_ffac90e6a48ad1e2.bin`): pure-integer `Q16` neural network (`36 → 64 → 486` across 162 actions) spanning 3 specialized experts (`KI_NEG`, `KI_NEU`, `KI_POS` + `KI_APEX`), sealed by the `PRV1` counter-proof manifest and a 64-byte `SHA-512` signature (`enshark_cli.exe -bi`).
+  Current AI weight format in **enshark `v2.1.1-beta`** (`models/shark_brain_ffac90e6a48ad1e2.bin`): pure-integer `Q16` neural network (`36 → 64 → 486` across 162 actions) spanning 3 specialized experts (`KI_NEG`, `KI_NEU`, `KI_POS` + `KI_APEX`), sealed by the `PRV1` counter-proof manifest and a 64-byte `SHA-512` signature (`enshark_cli.exe -bi`).
 
 - **`SBW2-IQ-BENCH-V1` (Deterministic Integer Intelligence Benchmark):**
   Standardized pure-integer evaluation suite (ℤ, `0 Float`, scale `[70 .. 170]`) across 20 reference vectors (8 gold domains, 8 structural holdouts, and 4 anti-overfitting vectors seeded from the candidate binary's `SHA-512` digest), measuring oracle efficiency, real C99 byte savings, bypass accuracy, and singing-bowl vitality.
@@ -1042,7 +1042,7 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   A measure named after mathematician Claude Shannon quantifying the information content and disorder (randomness) of a data sequence. The higher the entropy (at most `8 bits` per byte for pure noise), the less a file can be reduced losslessly.
 
 - **`SP20` (`Stream Pipeline v2.0 Frame`):**
-  Self-describing chunk frame header (`b"SP20" + n_ops + col_id + ops`) in **enshark `v2.1.0-beta`** pairing multi-step bijective operator chains (`OP_00..OP_22`, depth `1..8`) with any of the 7 native C99 entropy collectors (`COL_00..COL_06`).
+  Self-describing chunk frame header (`b"SP20" + n_ops + col_id + ops`) in **enshark `v2.1.1-beta`** pairing multi-step bijective operator chains (`OP_00..OP_22`, depth `1..8`) with any of the 7 native C99 entropy collectors (`COL_00..COL_06`).
 
 - **Split-Probe (32-KiB Test Drive):**
   A rapid pre-test method in **enshark** combining `16 KiB` from the start and `16 KiB` from the middle of a data block to evaluate specialist transforms realistically without being misled by silent lead-ins (such as in audio tracks).

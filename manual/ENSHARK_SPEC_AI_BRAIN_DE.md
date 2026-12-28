@@ -5,8 +5,8 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       Normative Binär- & Mathematik-Spezifikation (SBW2 v4 & PRV1)
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-23
+# VERSION:      v2.1.1-beta
+# DATE:         2026-12-28 
 # ==============================================================================
 
 # Normative Spezifikation: `models/shark_brain_<FP16>.bin` (`SBW2 v4` / `PRV1`)
