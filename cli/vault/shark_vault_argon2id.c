@@ -2,14 +2,14 @@
  * FILE:         cli/vault/shark_vault_argon2id.c
  * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
  * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
- * CODENAME:     EULNO
- * PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+ * CODENAME:     ENSHARK
+ * PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
  * MODULE:       Standalone RFC 7693 Blake2b & RFC 9106 Argon2id Key Derivation
- * VERSION:      v0.1.0
- * DATE:         2026-12-19 22:28
+ * VERSION:      v0.2.0
+ * DATE:         2026-12-31
  *
  * DESCRIPTION:  100% dependency-free C99 implementation of Blake2b and Argon2id
- *               (version 0x13, RFC 9106 Sec. 3.1) using page-aligned VirtualAlloc
+ *               (version 0x13, RFC 9106 Sec. 3.1) using page-aligned locked RAM
  *               (4096B / 64B cache-line alignment) and SecureZeroMemory (§ 1, § 9).
  * ============================================================================== */
 
@@ -17,6 +17,8 @@
 #include "shark_vault.h"
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/mman.h>
 #endif
 #include <stdlib.h>
 #include <string.h>
@@ -236,8 +238,18 @@ SHARK_VAULT_API int32_t shark_vault_argon2id_derive(
 
 #ifdef _WIN32
     Argon2Block *mem = (Argon2Block *)VirtualAlloc(NULL, mem_bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (mem != NULL) (void)VirtualLock(mem, mem_bytes);
 #else
-    Argon2Block *mem = (Argon2Block *)calloc((size_t)mem_blocks, sizeof(Argon2Block));
+    Argon2Block *mem = NULL;
+    void *raw_mem = NULL;
+    if (posix_memalign(&raw_mem, 64U, mem_bytes) == 0 && raw_mem != NULL) {
+        mem = (Argon2Block *)raw_mem;
+        memset(mem, 0, mem_bytes);
+        (void)mlock(mem, mem_bytes);
+#if defined(MADV_DONTDUMP)
+        (void)madvise(mem, mem_bytes, MADV_DONTDUMP);
+#endif
+    }
 #endif
     if (mem == NULL) return -3;
 
@@ -310,8 +322,10 @@ SHARK_VAULT_API int32_t shark_vault_argon2id_derive(
 
     shark_vault_secure_zero(mem, mem_bytes);
 #ifdef _WIN32
+    (void)VirtualUnlock(mem, mem_bytes);
     (void)VirtualFree(mem, 0U, MEM_RELEASE);
 #else
+    (void)munlock(mem, mem_bytes);
     free(mem);
 #endif
     shark_vault_secure_zero(h0, sizeof(h0));

@@ -2,16 +2,16 @@
  * FILE:         cli/vault/shark_vault_xchacha.c
  * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
  * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
- * CODENAME:     EULNO
- * PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
- * MODULE:       Standalone RFC 7539 XChaCha20-Poly1305 SecretStream & BSI Policy
- * VERSION:      v0.1.0
- * DATE:         2026-12-19 22:29
+ * CODENAME:     ENSHARK
+ * PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
+ * MODULE:       Standalone RFC 8439 XChaCha20-Poly1305 SecretStream & BSI Policy
+ * VERSION:      v0.2.0
+ * DATE:         2026-12-31
  *
  * DESCRIPTION:  100% dependency-free C99 HChaCha20, ChaCha20, 26-bit limb Poly1305
- *               (RFC 7539), libsodium-compatible secretstream AEAD (with active
- *               SHARK_TAG_REKEY), BSI ORP.4.A8 trivial-pattern guard, and full
- *               NIST/RFC reference test-vector self-audit (§ 1, § 9).
+ *               (RFC 8439), libsodium-compatible secretstream AEAD (with active
+ *               SHARK_TAG_REKEY and 2^24 record bound), BSI ORP.4.A8 trivial-pattern
+ *               guard, and full NIST/RFC reference test-vector self-audit (§ 1, § 9).
  * ============================================================================== */
 
 #define SHARK_VAULT_EXPORTS
@@ -230,9 +230,13 @@ SHARK_VAULT_API int32_t shark_vault_stream_push(
     const uint8_t *msg, size_t msg_len, const uint8_t *aad, size_t aad_len, uint8_t tag)
 {
     if (st == NULL || out_ct == NULL || (msg == NULL && msg_len > 0U)) return -1;
+    if (msg_len > 0x40000000ULL) return -3; /* RFC Section 4.2: max 2^30 bytes per frame */
     if (msg != NULL && msg_len > 0U && out_ct < msg + msg_len && msg < out_ct + 17U + msg_len) return -1;
 
-    uint8_t poly_blk[64], pad0[16] = {0}, lens_le[16], tag_enc = tag;
+    uint32_t rec_ctr = rd_le32(st->nonce);
+    uint8_t eff_tag = (rec_ctr >= 0x01000000U && tag == SHARK_TAG_MESSAGE) ? SHARK_TAG_REKEY : tag;
+
+    uint8_t poly_blk[64], pad0[16] = {0}, lens_le[16], tag_enc = eff_tag;
     chacha20_block(poly_blk, st->key, 0U, st->nonce);
 
     chacha20_xor_stream(out_ct, &tag_enc, 1U, st->key, 1U, st->nonce);
@@ -252,7 +256,7 @@ SHARK_VAULT_API int32_t shark_vault_stream_push(
     poly1305_update(&pctx, lens_le, 16U);
     poly1305_final(&pctx, out_ct + ct_body);
 
-    stream_rekey_step(st, out_ct + ct_body, (tag == SHARK_TAG_REKEY));
+    stream_rekey_step(st, out_ct + ct_body, (eff_tag == SHARK_TAG_REKEY));
     if (out_ct_len != NULL) *out_ct_len = ct_body + 16U;
     shark_vault_secure_zero(poly_blk, sizeof(poly_blk));
     return 0;
@@ -317,10 +321,17 @@ SHARK_VAULT_API int32_t shark_vault_validate_password(const char *pw, bool enfor
     if (!enforce_bsi) return (len >= 8U) ? 0 : -4;
     if (len < 12U) return -5;
 
+    if ((len & 1U) == 0U && memcmp(pw, pw + (len >> 1U), len >> 1U) == 0) return -7;
+
     bool has_up = false, has_lo = false, has_dig = false, has_sp = false;
-    size_t rep_run = 1U, seq_up = 1U, seq_dn = 1U;
+    uint8_t seen[32] = {0};
+    size_t unique_cnt = 0U, rep_run = 1U, seq_up = 1U, seq_dn = 1U;
     for (size_t i = 0; i < len; ++i) {
         unsigned char c = (unsigned char)pw[i];
+        if ((seen[c >> 3U] & (uint8_t)(1U << (c & 7U))) == 0U) {
+            seen[c >> 3U] |= (uint8_t)(1U << (c & 7U));
+            unique_cnt++;
+        }
         if (isupper(c)) has_up = true;
         else if (islower(c)) has_lo = true;
         else if (isdigit(c)) has_dig = true;
@@ -334,10 +345,12 @@ SHARK_VAULT_API int32_t shark_vault_validate_password(const char *pw, bool enfor
         }
     }
     if (!has_up || !has_lo || !has_dig || !has_sp) return -6;
+    if (unique_cnt < 6U) return -7;
 
     static const char *kBlocked[] = {
-        "password", "passwort", "admin", "welcome", "enshark", "eulno", "qwerty", "qwertz"
+        "password", "passwort", "admin", "welcome", "enshark", "qwerty", "qwertz"
     };
+
     for (size_t k = 0; k < sizeof(kBlocked) / sizeof(kBlocked[0]); ++k) {
         if (contains_ci_substr(pw, len, kBlocked[k])) return -8;
     }
@@ -423,9 +436,9 @@ SHARK_VAULT_API int32_t shark_vault_selftest(void) {
                shark_vault_stream_push(&push_st, ct1, &ct_len, (const uint8_t *)"REKEY", 5U, NULL, 0U, SHARK_TAG_REKEY) == 0 &&
                shark_vault_stream_pull(&pull_st, dec, &dec_len, &tag_out, ct1, ct_len, NULL, 0U) == 0 &&
                tag_out == SHARK_TAG_REKEY &&
-               shark_vault_stream_push(&push_st, ct2, &ct_len, (const uint8_t *)"ELP8-FINAL", 10U, (const uint8_t *)"AAD", 3U, SHARK_TAG_FINAL) == 0 &&
+               shark_vault_stream_push(&push_st, ct2, &ct_len, (const uint8_t *)"ESK-FINAL", 9U, (const uint8_t *)"AAD", 3U, SHARK_TAG_FINAL) == 0 &&
                shark_vault_stream_pull(&pull_st, dec, &dec_len, &tag_out, ct2, ct_len, (const uint8_t *)"AAD", 3U) == 0 &&
-               dec_len == 10U && tag_out == SHARK_TAG_FINAL && memcmp(dec, "ELP8-FINAL", 10U) == 0);
+               dec_len == 9U && tag_out == SHARK_TAG_FINAL && memcmp(dec, "ESK-FINAL", 9U) == 0);
 
     ct2[4] ^= 0x80U;
     if (shark_vault_stream_pull(&pull_st, dec, &dec_len, &tag_out, ct2, ct_len, (const uint8_t *)"AAD", 3U) == 0) ok = false;

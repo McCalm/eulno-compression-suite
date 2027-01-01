@@ -2,23 +2,32 @@
  * FILE:         cli/vault/shark_vault_sha512.c
  * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
  * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
- * CODENAME:     EULNO
- * PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
- * MODULE:       FIPS 180-4 SHA-512, RFC 2104 HMAC-SHA512 & VirtualLock Key Arena
- * VERSION:      v0.1.0
- * DATE:         2026-12-19 22:26
+ * CODENAME:     ENSHARK
+ * PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
+ * MODULE:       FIPS 180-4 SHA-512, RFC 2104 HMAC-SHA512 & Locked Key Arena
+ * VERSION:      v0.2.0
+ * DATE:         2026-12-31
  *
  * DESCRIPTION:  Self-contained C99 SHA-512 & HMAC-SHA512 implementation with
  *               branchless constant-time comparison, SecureZeroMemory, strict
- *               VirtualLock verification, and 32-bit length guard (§ 9).
+ *               VirtualLock/mlock verification, and 32-bit length guard (§ 9).
  * ============================================================================== */
 
 #define SHARK_VAULT_EXPORTS
 #include "shark_vault.h"
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#if defined(__linux__)
+#include <sys/random.h>
+#endif
 #endif
 #include <string.h>
+
 
 static const uint64_t K512[80] = {
     0x428a2f98d728ae22ULL, 0x7137449123ef65cdULL, 0xb5c0fbcfec4d3b2fULL, 0xe9b5dba58189dbbcULL,
@@ -117,7 +126,18 @@ SHARK_VAULT_API uint8_t *shark_vault_alloc_locked_page(void) {
     shark_vault_secure_zero(p, 4096U);
     return p;
 #else
-    return NULL;
+    void *raw = NULL;
+    if (posix_memalign(&raw, 4096U, 4096U) != 0 || raw == NULL) return NULL;
+    uint8_t *p = (uint8_t *)raw;
+    shark_vault_secure_zero(p, 4096U);
+    if (mlock(p, 4096U) != 0) {
+        free(p);
+        return NULL;
+    }
+#if defined(MADV_DONTDUMP)
+    (void)madvise(p, 4096U, MADV_DONTDUMP);
+#endif
+    return p;
 #endif
 }
 
@@ -127,6 +147,9 @@ SHARK_VAULT_API void shark_vault_free_locked_page(uint8_t *page_4k) {
 #ifdef _WIN32
     (void)VirtualUnlock(page_4k, 4096U);
     (void)VirtualFree(page_4k, 0U, MEM_RELEASE);
+#else
+    (void)munlock(page_4k, 4096U);
+    free(page_4k);
 #endif
 }
 
@@ -141,7 +164,25 @@ SHARK_VAULT_API bool shark_vault_random_bytes(void *buf, size_t len) {
     FreeLibrary(hAdv);
     return ok;
 #else
-    return false;
+    uint8_t *dst = (uint8_t *)buf;
+    size_t off = 0U;
+#if defined(__linux__)
+    while (off < len) {
+        ssize_t r = getrandom(dst + off, len - off, 0U);
+        if (r > 0) { off += (size_t)r; continue; }
+        break;
+    }
+    if (off == len) return true;
+#endif
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd < 0) return false;
+    while (off < len) {
+        ssize_t r = read(fd, dst + off, len - off);
+        if (r <= 0) { close(fd); return false; }
+        off += (size_t)r;
+    }
+    close(fd);
+    return true;
 #endif
 }
 
