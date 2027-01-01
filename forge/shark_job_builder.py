@@ -107,9 +107,10 @@ def collect_blind_baton_chains(
                     chain_items: list[dict] = []
                     for _step in range(4):
                         rem = fsize - cur_off
-                        if rem < min_slice:
+                        step_min = 65536 if _step > 0 else min_slice
+                        if rem < step_min:
                             break
-                        valid_lens = [L for L in len_ladder if min_slice <= L <= rem]
+                        valid_lens = [L for L in len_ladder if step_min <= L <= rem]
                         slen = sys_rng.choice(valid_lens) if valid_lens else rem
                         anon_id = hashlib.sha256(f"{fpath}:{cur_off}:{slen}".encode("utf-8")).hexdigest()[:20]
                         chain_items.append({

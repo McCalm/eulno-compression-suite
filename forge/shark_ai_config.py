@@ -5,8 +5,8 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       3D-Tetrahedron Pyramid AI Configuration & SHA-512 Fingerprint
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 06:50
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-29 17:45
 #
 # DESCRIPTION:  Central policy & architectural parameter table for the autonomous
 #               4-node 3D-Tetrahedron Pyramid AI (KI_NEG, KI_POS, KI_NEU + KI_APEX),
@@ -30,7 +30,7 @@ SBW2_LOOKAHEAD_WINDOW_BYTES: int = 32768
 SBW2_MAX_WEIGHT_LAYER2: int = 131072000
 
 PYRAMID_TRAINING_POLICY: dict = {
-    "epochs": 120,
+    "epochs": 150,
     "train_split_permille": 850,
     "min_valid_chunks": 8,
     "ki_pos_min_save_permille": 350,
@@ -40,12 +40,23 @@ PYRAMID_TRAINING_POLICY: dict = {
     "viscous_damping_shift": 10,
     "combinatorial_probes_per_chunk": 18,
     "min_net_gain_bytes": 2,
+    "epoch_early_stop_patience": 25,
+    "epoch_early_stop_min_ep": 35,
+    "min_saturation_samples": 3500,
+    "saturation_domain_quorum": 6,
+    "saturation_domain_min_samples": 50,
+    "saturation_plateau_checkpoints": 6,
+    "saturation_val_span_max_pm": 3,
+    "saturation_delta_w1_max_pm": 12,
+    "saturation_delta_w2_max_pm": 15,
+    "saturation_hysteresis_checks": 3,
 }
 
 RESUME_JOB_POLICY: dict = {
     "default_batch_jobs": -1,
     "default_workers": max(1, (os.cpu_count() or 4) // 2),
     "flush_interval_jobs": 25,
+    "gate_check_interval_jobs": 250,
     "retrain_on_pause": True,
 }
 
@@ -222,4 +233,3 @@ def resolve_forge_paths() -> dict[str, str]:
         "proof_log": os.path.join(forge_dir, "shark_inverse_proof.log"),
         "live_log": os.path.join(forge_dir, f"shark_train_live_{fp}.log"),
     }
-

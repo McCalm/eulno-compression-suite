@@ -5,8 +5,8 @@
 # CODENAME:     EULNO
 # PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
 # MODULE:       Autonomous 3D-Tetrahedron Pyramid AI Trainer & PRV1 Seal Builder
-# VERSION:      v2.1.0-beta
-# DATE:         2026-12-23 04:55
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-29 17:45
 #
 # DESCRIPTION:  Resumable, fingerprint-paired (<FP16>) pure-integer (Z) training
 #               engine with parallel C99 combinatorial tool discovery across all
@@ -60,16 +60,19 @@ from forge.shark_ai_config import (
     TOTAL_COMPOSED_ACTIONS,
     resolve_forge_paths,
 )
+
 from forge.shark_ai_math_rules import (
     SHARK_MATH_LIB,
     TetrahedronPyramidBrain,
     apply_operator_pipeline_forward,
     apply_viscous_damping_to_expert,
+    compute_dictionary_overlap_permille_z,
     extract_unified_geometry_physics_sensors_36,
     load_sealed_pyramid_brain,
     save_sealed_pyramid_brain,
     verify_all_bijective_operators_self_test,
 )
+
 
 _STOP_REQUESTED: bool = False
 
@@ -114,7 +117,18 @@ def _load_worker_dll() -> ctypes.CDLL | None:
                 fn = getattr(lib, fn_name)
                 fn.argtypes = (ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32)
                 fn.restype = ctypes.c_int32
+        if hasattr(lib, "shark_worker_col_01_rans_ctx_dict_fwd"):
+            lib.shark_worker_col_01_rans_ctx_dict_fwd.argtypes = (
+                ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.c_uint8, ctypes.c_char_p, ctypes.c_int32,
+            )
+            lib.shark_worker_col_01_rans_ctx_dict_fwd.restype = ctypes.c_int32
+        if hasattr(lib, "shark_worker_col_06_ldr22_dict_fwd"):
+            lib.shark_worker_col_06_ldr22_dict_fwd.argtypes = (
+                ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32, ctypes.c_char_p, ctypes.c_int32,
+            )
+            lib.shark_worker_col_06_ldr22_dict_fwd.restype = ctypes.c_int32
         return lib
+
     except OSError:
         return None
 
@@ -154,7 +168,7 @@ def _get_thread_reusable_buffer(min_cap: int) -> ctypes.Array:
         _THREAD_ARENA.out_cap = new_cap
     return buf
 
-def _measure_collector_bytes_and_us(data: bytes, col_id: int, scale: int) -> tuple[int, int]:
+def _measure_collector_bytes_and_us(data: bytes, col_id: int, scale: int, dict_buf: bytes | None = None) -> tuple[int, int]:
     n = len(data)
     if n == 0 or col_id == COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01:
         return n, 1
@@ -163,10 +177,16 @@ def _measure_collector_bytes_and_us(data: bytes, col_id: int, scale: int) -> tup
     t0 = time.perf_counter_ns()
     cap = n + 65536
     out_buf = _get_thread_reusable_buffer(cap)
+    use_d = dict_buf if (dict_buf and len(dict_buf) >= 4096 and n >= 4096) else None
     if col_id == COL_01_TEXT_RANS_CTX_1D_RW22_REF_06_01_01:
-        rc = WORKER_LIB.shark_worker_col_01_rans_ctx_fwd(
-            data, ctypes.c_int32(n), ctypes.c_uint8(scale), out_buf, ctypes.c_int32(cap),
-        )
+        if use_d and hasattr(WORKER_LIB, "shark_worker_col_01_rans_ctx_dict_fwd"):
+            rc = WORKER_LIB.shark_worker_col_01_rans_ctx_dict_fwd(
+                use_d, ctypes.c_int32(len(use_d)), data, ctypes.c_int32(n), ctypes.c_uint8(scale), out_buf, ctypes.c_int32(cap),
+            )
+        else:
+            rc = WORKER_LIB.shark_worker_col_01_rans_ctx_fwd(
+                data, ctypes.c_int32(n), ctypes.c_uint8(scale), out_buf, ctypes.c_int32(cap),
+            )
     elif col_id == COL_03_WORD_SONAR_1D_RW22_REF_06_03_01:
         rc = WORKER_LIB.shark_worker_col_03_word_sonar_fwd(
             data, ctypes.c_int32(n), ctypes.c_uint8(scale if scale > 0 else 16), out_buf, ctypes.c_int32(cap),
@@ -176,15 +196,19 @@ def _measure_collector_bytes_and_us(data: bytes, col_id: int, scale: int) -> tup
     elif col_id == COL_05_VORTEX_WAVE_1D_RW22_REF_06_05_01:
         rc = WORKER_LIB.shark_worker_col_05_vortex_wave_fwd(data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap))
     elif col_id == COL_06_LDR22_MAX_1D_RW22_REF_06_06_01:
-        rc = WORKER_LIB.shark_worker_col_06_ldr22_max_fwd(data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap))
+        if use_d and hasattr(WORKER_LIB, "shark_worker_col_06_ldr22_dict_fwd"):
+            rc = WORKER_LIB.shark_worker_col_06_ldr22_dict_fwd(
+                use_d, ctypes.c_int32(len(use_d)), data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap),
+            )
+        else:
+            rc = WORKER_LIB.shark_worker_col_06_ldr22_max_fwd(data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap))
     else:
         rc = WORKER_LIB.shark_worker_col_02_binary_pyrlz_fwd(
-            None, ctypes.c_int32(0), data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap),
+            use_d, ctypes.c_int32(len(use_d) if use_d else 0), data, ctypes.c_int32(n), out_buf, ctypes.c_int32(cap),
         )
     comp_len = (int(rc) + 12) if 0 < rc < n else (n + 12)
     dt_us = max(1, (time.perf_counter_ns() - t0) // 1000)
     return comp_len, dt_us
-
 
 def _measure_single_depth_actions(
     cur_data: bytes,
@@ -193,11 +217,16 @@ def _measure_single_depth_actions(
     prev_best_bytes: int,
     rng: random.Random,
     workers: int,
+    dict_buf: bytes | None = None,
 ) -> tuple[list[list[int]], tuple[int, ...], int, int, int, tuple[int, ...]]:
     """Measures all composed actions + blind combinatorial probes across all 6 collectors in parallel."""
     n = len(cur_data)
     min_gain = int(PYRAMID_TRAINING_POLICY.get("min_net_gain_bytes", 2))
-    s36 = extract_unified_geometry_physics_sensors_36(cur_data, sequence_memory_4=seq_mem, pipeline_depth=depth)
+    eff_dict = dict_buf if (depth == 0 and dict_buf and len(dict_buf) >= 4096 and n >= 4096) else None
+    dict_ov_pm = compute_dictionary_overlap_permille_z(cur_data, eff_dict) if eff_dict is not None else 0
+    s36 = extract_unified_geometry_physics_sensors_36(
+        cur_data, sequence_memory_4=seq_mem, pipeline_depth=depth, dictionary_overlap_permille=dict_ov_pm,
+    )
     targets: list[list[int]] = [[0, 1, 1] for _ in range(TOTAL_COMPOSED_ACTIONS)]
     best_a, best_sv, best_bytes = 0, 0, prev_best_bytes
     op_cache: dict[int, tuple[bytes, int]] = {OP_00_RAW_IDENT_0D_RW00_REF_01_01_01: (cur_data, 0)}
@@ -210,7 +239,7 @@ def _measure_single_depth_actions(
     def _eval_action(a_idx: int) -> tuple[int, int, int, int]:
         _, col_id, ops, scale = COMPOSED_ACTION_CATALOG[a_idx]
         tr_buf, op_us = op_cache[ops[0]]
-        c_bytes, c_us = _measure_collector_bytes_and_us(tr_buf, col_id, scale)
+        c_bytes, c_us = _measure_collector_bytes_and_us(tr_buf, col_id, scale, eff_dict)
         gain_b = prev_best_bytes - c_bytes
         sv_pm = max(1, (gain_b * 1000) // max(1, n)) if gain_b >= min_gain else 0
         return a_idx, sv_pm, c_bytes, op_us + c_us
@@ -308,6 +337,8 @@ def measure_job_rollout_trajectory(
     workers: int,
     is_multi: bool = False,
     incoming_baton: tuple[int, int, int, int] = (0, 0, 500, 0),
+    dict_buf: bytes | None = None,
+    chain_pos: int = 0,
 ) -> tuple[list[dict], tuple[int, int, int, int]]:
     """Measures sequential depth 0..15 rollout + 32-KiB lookahead with strict MDL byte monotonicity."""
     n = len(data)
@@ -325,7 +356,7 @@ def measure_job_rollout_trajectory(
     d0_best_a, d0_best_sv, d0_mixed = 0, 0, is_multi
     for depth in range(SBW2_MAX_PIPELINE_DEPTH):
         targets, s36, best_a, best_sv, best_bytes, best_combo = _measure_single_depth_actions(
-            cur_data, seq_mem, depth, prev_best_bytes, rng, workers
+            cur_data, seq_mem, depth, prev_best_bytes, rng, workers, dict_buf=(dict_buf if depth == 0 else None)
         )
         gain_bytes = prev_best_bytes - best_bytes
         ai_base, ai_sub = _ai_identify_stream_taxonomy(best_a, best_combo, s36, is_multi)
@@ -364,6 +395,7 @@ def measure_job_rollout_trajectory(
             "best_combo": list(active_ops if active_ops else best_combo),
             "best_save_pm": best_sv,
             "lookahead_confirmed": la_confirmed,
+            "chain_pos": int(chain_pos),
             "baton_in": list(incoming_baton),
             "sensors_36": list(s36),
             "targets": targets,
@@ -408,10 +440,16 @@ def _load_existing_measurements(meas_path: str) -> tuple[set[str], list[dict]]:
                 continue
             if rec.get("arch_fp") != ARCHITECTURE_FINGERPRINT_16:
                 continue
+            s36_chk = rec.get("sensors_36") or []
+            if len(s36_chk) != SBW2_INPUT_SENSOR_COUNT:
+                continue
+            if int(rec.get("chain_pos", 0)) > 0 and int(s36_chk[33]) == 0 and int(rec.get("bytes", 0)) >= 65536 and str(rec.get("ext", "")) != "mixed":
+                continue
             records.append(rec)
             if rec.get("job_id"):
                 done_jobs.add(str(rec["job_id"]))
     return done_jobs, records
+
 
 def _read_job_slice(job: dict) -> tuple[str, str, str, str, bytes, bool] | None:
     cluster_hint = str(job.get("cluster") or "")
@@ -533,16 +571,35 @@ def _summarize_domains_and_fails(records: list[dict], skipped_slices: int) -> li
         )
     return lines
 
+def _is_deterministic_train_sample(anon_id: str, train_split_pm: int) -> bool:
+    h_int = int(hashlib.sha512(anon_id.encode("utf-8")).hexdigest()[:8], 16)
+    return (h_int % 1000) < train_split_pm
+
+
+def _compute_expert_l1_drift_pm(prev_w1: list[list[int]] | None, prev_w2: list[list[int]] | None, exp) -> tuple[int, int]:
+    if prev_w1 is None or prev_w2 is None:
+        return 1000, 1000
+    d1 = sum(abs(int(exp.w1[h][j]) - int(prev_w1[h][j])) for h in range(SBW2_HIDDEN_NEURON_COUNT) for j in range(SBW2_INPUT_SENSOR_COUNT))
+    m1 = sum(abs(int(exp.w1[h][j])) for h in range(SBW2_HIDDEN_NEURON_COUNT) for j in range(SBW2_INPUT_SENSOR_COUNT))
+    d2 = sum(abs(int(exp.w2[o][h]) - int(prev_w2[o][h])) for o in range(exp.out_dim) for h in range(SBW2_HIDDEN_NEURON_COUNT))
+    m2 = sum(abs(int(exp.w2[o][h])) for o in range(exp.out_dim) for h in range(SBW2_HIDDEN_NEURON_COUNT))
+    return (d1 * 1000) // max(1, m1), (d2 * 1000) // max(1, m2)
+
+
 def train_pyramid_from_records(
-    records: list[dict], op_rows: list[str], epochs: int, workers: int, skipped_slices: int = 0, seed: int = 20261222
-) -> TetrahedronPyramidBrain:
+    records: list[dict], op_rows: list[str], epochs: int, workers: int, skipped_slices: int = 0, seed: int = 20261222, quiet: bool = False
+) -> tuple[TetrahedronPyramidBrain, dict]:
     rng = random.Random(seed)
     gold_rows = _build_8domain_gold_records(rng, workers)
-    all_rows = [r for r in (records + gold_rows) if len(r.get("sensors_36", ())) == SBW2_INPUT_SENSOR_COUNT and len(r.get("targets", ())) == TOTAL_COMPOSED_ACTIONS]
-    rng.shuffle(all_rows)
-    split = max(2, (len(all_rows) * int(PYRAMID_TRAINING_POLICY["train_split_permille"])) // 1000)
-    train_raw, val_raw = all_rows[:split], (all_rows[split:] if split < len(all_rows) else all_rows[:2])
-    retention_set = all_rows[: min(64, len(all_rows))]
+    all_rows = [r for r in records if len(r.get("sensors_36", ())) == SBW2_INPUT_SENSOR_COUNT and len(r.get("targets", ())) == TOTAL_COMPOSED_ACTIONS]
+    split_pm = int(PYRAMID_TRAINING_POLICY["train_split_permille"])
+    train_raw = [r for r in all_rows if _is_deterministic_train_sample(str(r.get("anon_id") or r.get("job_id") or ""), split_pm)]
+    val_raw = [r for r in all_rows if not _is_deterministic_train_sample(str(r.get("anon_id") or r.get("job_id") or ""), split_pm)]
+    if len(train_raw) < 2:
+        train_raw = all_rows[:]
+    if len(val_raw) < 2:
+        val_raw = all_rows[: max(2, min(8, len(all_rows)))]
+    retention_set = train_raw[: min(64, len(train_raw))]
 
     ep_fn, ev_fn = _bind_c99_epoch_and_val()
     brain = TetrahedronPyramidBrain(timestamp=int(time.time()), sample_count=len(all_rows), num_actions=TOTAL_COMPOSED_ACTIONS)
@@ -570,7 +627,9 @@ def train_pyramid_from_records(
         exp.b2 = [int(b[2][o]) for o in range(exp.out_dim)]
 
     bn, bp, bm = _bufs(brain.expert_neg), _bufs(brain.expert_pos), _bufs(brain.expert_neu)
-    best_val, best_snap, hist = -1, None, []
+    best_val, best_ep, best_snap, hist = -1, 0, None, []
+    patience = int(PYRAMID_TRAINING_POLICY.get("epoch_early_stop_patience", 25))
+    min_ep = int(PYRAMID_TRAINING_POLICY.get("epoch_early_stop_min_ep", 35))
     for epoch in range(1, max(1, epochs) + 1):
         sh = 8 if epoch <= 25 else (9 if epoch <= 60 else (10 if epoch <= 95 else 11))
         order = list(range(len(train_raw)))
@@ -581,13 +640,20 @@ def train_pyramid_from_records(
         apply_viscous_damping_to_expert(brain.expert_neg); apply_viscous_damping_to_expert(brain.expert_pos); apply_viscous_damping_to_expert(brain.expert_neu)
         bn, bp, bm = _bufs(brain.expert_neg), _bufs(brain.expert_pos), _bufs(brain.expert_neu)
         vacc = int(ev_fn(bm[0], bm[1], bm[2], c_vs, c_vt, c_vi, len(val_raw), len(val_raw), TOTAL_COMPOSED_ACTIONS))
-        if vacc >= best_val:
-            best_val = vacc
+        if vacc > best_val + 1 or best_snap is None:
+            best_val = max(best_val, vacc)
+            best_ep = epoch
             best_snap = ([r[:] for r in brain.expert_neg.w1], [r[:] for r in brain.expert_neg.w2], brain.expert_neg.b2[:], [r[:] for r in brain.expert_pos.w1], [r[:] for r in brain.expert_pos.w2], brain.expert_pos.b2[:], [r[:] for r in brain.expert_neu.w1], [r[:] for r in brain.expert_neu.w2], brain.expert_neu.b2[:])
-        if epoch == 1 or epoch % 10 == 0 or epoch == epochs:
+        if not quiet and (epoch == 1 or epoch % 10 == 0 or epoch == epochs):
             line = f"| Epoch {epoch:03d}/{epochs:03d} | KI_NEG Replay: {hard:04d}/{len(train_raw):04d} | KI_NEU ValAcc: {vacc:4d} pm (Best: {best_val:4d} pm) |"
             print(line, flush=True)
             hist.append(line)
+        if epoch >= min_ep and (epoch - best_ep) >= patience:
+            if not quiet:
+                line = f"| Early-Stop @ Epoch {epoch:03d} (Best Ep {best_ep:03d}, ValAcc={best_val:4d} pm) |"
+                print(line, flush=True)
+                hist.append(line)
+            break
 
     if best_snap is not None:
         (brain.expert_neg.w1, brain.expert_neg.w2, brain.expert_neg.b2, brain.expert_pos.w1, brain.expert_pos.w2, brain.expert_pos.b2, brain.expert_neu.w1, brain.expert_neu.w2, brain.expert_neu.b2) = best_snap
@@ -605,12 +671,16 @@ def train_pyramid_from_records(
     vn, sn = brain.expert_neg.measure_singing_bowl_vitality_pm()
     vp, sp = brain.expert_pos.measure_singing_bowl_vitality_pm()
     vm, sm = brain.expert_neu.measure_singing_bowl_vitality_pm()
+
     gold_lines: list[str] = ["8-Domain GoldGate :"]
+    gold8_ok = True
     for gr in gold_rows:
         _, pred_a, conf = brain.predict_pyramid_action(tuple(int(v) for v in gr["sensors_36"]))
         true_best = max(int(x[0]) for x in gr["targets"])
         pred_sv = int(gr["targets"][pred_a][0])
         g_ok = (pred_a == 0) if true_best == 0 else (pred_sv > 0)
+        if not g_ok:
+            gold8_ok = False
         gold_lines.append(
             f"  - {gr['cluster']:<22} | Pred={_format_action_label(pred_a):<18} ({pred_sv:3d}pm / Opt {true_best:3d}pm) | Conf={conf:4d}pm | {'PASS' if g_ok else 'FAIL'}"
         )
@@ -656,6 +726,14 @@ def train_pyramid_from_records(
 
     dom_lines = _summarize_domains_and_fails(all_rows, skipped_slices)
     disc_lines = _summarize_math_lever_discoveries(all_rows)
+ 
+    dom_counts: dict[str, int] = defaultdict(int)
+    for r in all_rows:
+        if int(r.get("depth", 0)) == 0:
+            dom_counts[str(r.get("ai_subgroup") or "")] += 1
+    min_dom_s = int(PYRAMID_TRAINING_POLICY.get("saturation_domain_min_samples", 50))
+    quorum_cnt = sum(1 for d in DOMAIN_GOLD_CLASSES if dom_counts.get(d, 0) >= min_dom_s)
+
     brain.proof_manifest = "\n".join([
         "==============================================================================",
         f"ENSHARK SEALED PRV1 COUNTER-PROOF | FP={ARCHITECTURE_FINGERPRINT_16}",
@@ -675,7 +753,14 @@ def train_pyramid_from_records(
         *op_rows,
         "==============================================================================",
     ]) + "\n"
-    return brain
+    metrics = {
+        "samples": len(all_rows),
+        "val_hit_pm": best_val,
+        "apex_pm": apex_pm,
+        "gold8_ok": gold8_ok,
+        "domain_quorum": quorum_cnt,
+    }
+    return brain, metrics
 
 def _write_proof_reports(paths: dict[str, str], brain: TetrahedronPyramidBrain, seal_sha: str, op_rows: list[str]) -> None:
     with open(paths["report_txt"], "w", encoding="utf-8") as f:
@@ -711,7 +796,7 @@ def _print_binary_header_view(bin_path: str, brain: TetrahedronPyramidBrain, sea
     vp, sp = brain.expert_pos.measure_singing_bowl_vitality_pm()
     vm, sm = brain.expert_neu.measure_singing_bowl_vitality_pm()
     print("=" * 78)
-    print(f" enshark v2.1.0-beta | SBW2 v4 / PRV1 HEADER | {os.path.basename(bin_path)}")
+    print(f" enshark v2.2.0-beta | SBW2 v4 / PRV1 HEADER | {os.path.basename(bin_path)}")
     print("=" * 78)
     print(f" Magic / Format    : PRV1 (SBW2 v4 Pure-Integer Q16 Tetrahedron Pyramid)")
     print(f" File Size         : {fsize:,} Bytes")
@@ -741,7 +826,7 @@ def _run_promotion_gate_check(bin_path: str, brain: TetrahedronPyramidBrain, sea
     delta_iq = int(iq_rep["iq"]) - prev_iq
     passed = bool(iq_rep["symmetry_ok"]) and non_reg_ok and (delta_iq >= 1 or not prev_snap)
     print("=" * 78)
-    print(f" enshark v2.1.0-beta | SBW2-IQ PROMOTION GATE | {os.path.basename(bin_path)}")
+    print(f" enshark v2.2.0-beta | SBW2-IQ PROMOTION GATE | {os.path.basename(bin_path)}")
     print("=" * 78)
     print(f" Candidate SBW2-IQ : {iq_rep['iq']} (Previous Snap: {prev_iq if prev_snap else 'NONE'} | Delta: {delta_iq:+d})")
     print(f" {'Singing-Bowl Symmetry Check':<70} : {'PASS' if iq_rep['symmetry_ok'] else 'FAIL'}")
@@ -769,7 +854,7 @@ def main(argv: list[str] | None = None) -> int:
     signal.signal(signal.SIGINT, _signal_pause_handler)
     parser = argparse.ArgumentParser(
         prog="shark_ai_train.py",
-        description="enshark (.elp8) v2.1.0-beta — Autonomous 3D-Tetrahedron Pyramid AI Trainer & PRV1 Seal Builder",
+        description="enshark (.elp8) v2.2.0-beta — Autonomous 3D-Tetrahedron Pyramid AI Trainer & PRV1 Seal Builder",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Examples:\n"
@@ -864,12 +949,19 @@ def main(argv: list[str] | None = None) -> int:
         rng = random.Random(20261222)
         processed = 0
         flush_every = max(1, int(RESUME_JOB_POLICY.get("flush_interval_jobs", 25)))
+        gate_every = max(flush_every, int(RESUME_JOB_POLICY.get("gate_check_interval_jobs", 250)))
         ram_write_buf: list[str] = []
         t_batch0 = time.perf_counter()
 
         active_chain_id = ""
         active_baton: tuple[int, int, int, int] = (0, 0, 500, 0)
+        active_dict_buf = bytearray()
+        sat_val_hist: list[int] = []
+        sat_prev_w1: list[list[int]] | None = None
+        sat_prev_w2: list[list[int]] | None = None
+        sat_hyst_streak = 0
         log_target = paths["live_log"] if args.debug else os.devnull
+
         with open(paths["measurements_jsonl"], "a", encoding="utf-8") as mf, open(log_target, "a", encoding="utf-8") as lf:
             try:
                 for job in pending:
@@ -881,20 +973,33 @@ def main(argv: list[str] | None = None) -> int:
                     if not cid or cid != active_chain_id or cpos == 0:
                         active_chain_id = cid
                         active_baton = (0, 0, 500, 0)
+                        active_dict_buf.clear()
                     sl = _read_job_slice(job)
                     if sl is None:
                         skipped_slices += 1
                         active_baton = (0, 0, 500, 0)
+                        active_dict_buf.clear()
                         continue
                     jid, anon_id, cluster_hint, ext, data, is_multi = sl
+                    if is_multi or ext == "mixed":
+                        active_dict_buf.clear()
+                    dict_snap = bytes(active_dict_buf) if (cpos > 0 and len(active_dict_buf) >= 4096) else None
                     print(
                         f"[RUN  {len(done_jobs) + 1:05d}/{len(jobs):05d}] +{processed + 1:05d}/{target_limit:05d} | {jid} | {ext or '.bin':<8} ({len(data):>7} B) -> Measuring 6 C99 Collectors...",
                         flush=True,
                     )
                     t_j0 = time.perf_counter()
                     rows, active_baton = measure_job_rollout_trajectory(
-                        jid, anon_id, cluster_hint, ext, data, rng, workers, is_multi=is_multi, incoming_baton=active_baton
+                        jid, anon_id, cluster_hint, ext, data, rng, workers, is_multi=is_multi,
+                        incoming_baton=active_baton, dict_buf=dict_snap, chain_pos=cpos,
                     )
+                    d0_act = int(rows[0].get("best_action", 0)) if rows else 0
+                    if d0_act == 0 or is_multi or ext == "mixed":
+                        active_dict_buf.clear()
+                    elif len(data) >= 4096:
+                        active_dict_buf.extend(data)
+                        if len(active_dict_buf) > 134217728:
+                            del active_dict_buf[: len(active_dict_buf) - 134217728]
                     dt_ms = int((time.perf_counter() - t_j0) * 1000)
                     cluster = str(rows[0]["cluster"]) if rows else "RAW_BYPASS -> C08_HIGH_ENTROPY_RAW"
                     for r in rows:
@@ -902,13 +1007,48 @@ def main(argv: list[str] | None = None) -> int:
                     records.extend(rows)
                     done_jobs.add(jid)
                     processed += 1
-                    if processed % flush_every == 0 and ram_write_buf:
-                        mf.writelines(ram_write_buf)
-                        ram_write_buf.clear()
-                        mf.flush()
-                        os.fsync(mf.fileno())
+
+                    if processed % flush_every == 0:
+                        if ram_write_buf:
+                            mf.writelines(ram_write_buf)
+                            ram_write_buf.clear()
+                            mf.flush()
+                            os.fsync(mf.fileno())
                         lf.flush()
+                        min_sat_s = int(PYRAMID_TRAINING_POLICY.get("min_saturation_samples", 3500))
+                        if (processed % gate_every == 0) and len(records) >= max(500, min_sat_s - 800):
+                            chk_brain, chk_m = train_pyramid_from_records(
+                                records, op_rows=op_rows, epochs=args.epochs, workers=workers, skipped_slices=skipped_slices, quiet=True
+                            )
+                            dw1_pm, dw2_pm = _compute_expert_l1_drift_pm(sat_prev_w1, sat_prev_w2, chk_brain.expert_neu)
+                            sat_prev_w1 = [r[:] for r in chk_brain.expert_neu.w1]
+                            sat_prev_w2 = [r[:] for r in chk_brain.expert_neu.w2]
+                            sat_val_hist.append(int(chk_m["val_hit_pm"]))
+                            win_n = int(PYRAMID_TRAINING_POLICY.get("saturation_plateau_checkpoints", 6))
+                            if len(sat_val_hist) > win_n:
+                                del sat_val_hist[:-win_n]
+                            val_span = (max(sat_val_hist) - min(sat_val_hist)) if len(sat_val_hist) >= win_n else 999
+                            sat_ok = (
+                                int(chk_m["samples"]) >= min_sat_s
+                                and int(chk_m["domain_quorum"]) >= int(PYRAMID_TRAINING_POLICY.get("saturation_domain_quorum", 6))
+                                and bool(chk_m["gold8_ok"])
+                                and dw1_pm <= int(PYRAMID_TRAINING_POLICY.get("saturation_delta_w1_max_pm", 12))
+                                and dw2_pm <= int(PYRAMID_TRAINING_POLICY.get("saturation_delta_w2_max_pm", 15))
+                                and val_span <= int(PYRAMID_TRAINING_POLICY.get("saturation_val_span_max_pm", 3))
+                            )
+                            sat_hyst_streak = (sat_hyst_streak + 1) if sat_ok else 0
+                            req_hyst = int(PYRAMID_TRAINING_POLICY.get("saturation_hysteresis_checks", 3))
+                            print(
+                                f"[GATE @ {len(done_jobs):05d}] ValHit={chk_m['val_hit_pm']}pm (Span{win_n}={val_span}pm) | dW1={dw1_pm}pm dW2={dw2_pm}pm | Quorum={chk_m['domain_quorum']}/8 | Gold8={'PASS' if chk_m['gold8_ok'] else 'FAIL'} | Hyst={sat_hyst_streak}/{req_hyst}",
+                                flush=True,
+                            )
+
+                            if sat_hyst_streak >= req_hyst:
+                                print(f"[SATURATION] CORPUS SATURATION REACHED @ {len(done_jobs)} jobs -> Stopping early & sealing PRV1 brain!", flush=True)
+                                break
+
                     r0 = rows[0] if rows else {}
+
                     s36 = r0.get("sensors_36") or [0, 0, 0]
                     la_str = "PASS" if r0.get("lookahead_confirmed") else "SKIP"
                     baton_in_e = int((r0.get("baton_in") or [0, 0, 500, 0])[2])
@@ -954,8 +1094,9 @@ def main(argv: list[str] | None = None) -> int:
                 lf.flush()
 
     if records and (not _STOP_REQUESTED or RESUME_JOB_POLICY["retrain_on_pause"]):
-        brain = train_pyramid_from_records(records, op_rows=op_rows, epochs=args.epochs, workers=workers, skipped_slices=skipped_slices)
+        brain, _ = train_pyramid_from_records(records, op_rows=op_rows, epochs=args.epochs, workers=workers, skipped_slices=skipped_slices)
         seal_sha = save_sealed_pyramid_brain(paths["brain_bin"], brain)
+
         if args.debug:
             _write_proof_reports(paths, brain, seal_sha, op_rows)
         print(brain.proof_manifest)

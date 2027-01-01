@@ -99,6 +99,49 @@ def compute_shannon_entropy_permille_z(counts: list[int], total: int) -> int:
     acc = sum(c * (log_tot - int_log2_q10(c)) for c in counts if c > 0)
     return max(0, min(1000, ((acc // total) * 1000) >> 13))
 
+def compute_dictionary_overlap_permille_z(chunk: bytes, dict_buf: bytes | bytearray | None) -> int:
+    """Scale-invariant pure-integer (Z, 0 float) 4B/8B dual-granularity dictionary overlap in [0..1000]."""
+    if not dict_buf or len(dict_buf) < 4096 or len(chunk) < 64:
+        return 0
+    d_len = len(dict_buf)
+    c_len = len(chunk)
+    set_u64: set[int] = set()
+    set_u32: set[int] = set()
+
+    tail_start = max(0, d_len - 262144)
+    tail_span = (d_len - 8) - tail_start
+    if tail_span >= 0:
+        n_tail = min(1024, tail_span + 1)
+        for i in range(n_tail):
+            off = tail_start + ((i * tail_span) // max(1, n_tail - 1)) if n_tail > 1 else tail_start
+            u64 = int.from_bytes(dict_buf[off : off + 8], "little")
+            set_u64.add(u64)
+            set_u32.add(u64 & 0xFFFFFFFF)
+
+    full_span = d_len - 8
+    n_full = min(1024, full_span + 1)
+    for i in range(n_full):
+        off = (i * full_span) // max(1, n_full - 1) if n_full > 1 else 0
+        u64 = int.from_bytes(dict_buf[off : off + 8], "little")
+        set_u64.add(u64)
+        set_u32.add(u64 & 0xFFFFFFFF)
+
+    c_span = c_len - 8
+    probes = min(512, c_span + 1)
+    hits_8 = 0
+    hits_4 = 0
+    for i in range(probes):
+        off = (i * c_span) // max(1, probes - 1) if probes > 1 else 0
+        u64 = int.from_bytes(chunk[off : off + 8], "little")
+        if u64 in set_u64:
+            hits_8 += 1
+            hits_4 += 1
+        elif (u64 & 0xFFFFFFFF) in set_u32:
+            hits_4 += 1
+
+    return min(1000, ((3 * hits_8 + hits_4) * 1000) // max(1, 4 * probes))
+
+
 def extract_unified_geometry_physics_sensors_36(
     data: bytes,
     sequence_memory_4: tuple[int, int, int, int] | None = None,
@@ -294,7 +337,7 @@ class TetrahedronPyramidBrain:
             sv_neu = max(0, min(1000, out_neu[b]))
             regret_pen = max(0, sv_neu - sv_neg)
             fused_sv = max(0, min(1000, (wm * sv_neu + wp * sv_pos - wn * regret_pen) >> 10))
-            if fused_sv <= 0:
+            if fused_sv < 15:
                 continue
             enc_us = max(1, (out_neu[b + 1] + out_pos[b + 1]) >> 1)
             dec_us = max(1, (out_neu[b + 2] + out_pos[b + 2]) >> 1)
