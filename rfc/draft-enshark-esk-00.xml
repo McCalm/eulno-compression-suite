@@ -1,0 +1,606 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude"
+     ipr="trust200902"
+     docName="draft-enshark-esk-00"
+     category="info"
+     submissionType="independent"
+     version="3"
+     xml:lang="en">
+  <front>
+    <title abbrev="ESK Binary Container Format">
+      The Enshark (.esk) Binary Container Format for Pure-Integer Stream Framing,
+      Socket Transport, and Authenticated Encryption
+    </title>
+    <seriesInfo name="Internet-Draft" value="draft-enshark-esk-00"/>
+    <author fullname="Robin Heilos" initials="R." surname="Heilos">
+      <organization>Enshark Project</organization>
+      <address>
+        <postal>
+          <country>Germany</country>
+        </postal>
+        <email>mccalm@outlook.de</email>
+      </address>
+    </author>
+    <date year="2026" month="December" day="31"/>
+    <area>Applications and Real-Time</area>
+    <keyword>container</keyword>
+    <keyword>streaming</keyword>
+    <keyword>integer-arithmetic</keyword>
+    <keyword>aead</keyword>
+    <keyword>esk</keyword>
+
+    <abstract>
+      <t>
+        This document specifies the binary container format .esk (Enshark Stream Container),
+        an extensible, codec-agnostic framing and transport format designed for deterministic
+        pure-integer execution, seekable archival storage, and unbounded network socket
+        streaming. The format combines an 88-byte SHA-512 anchored base header with an
+        extensible Type-Length-Value (TLV) header mechanism, per-chunk codec agility suitable
+        for autonomous adaptive encoders, optional HMAC-SHA512 origin authentication, and
+        optional Argon2id + XChaCha20-Poly1305 authenticated stream encryption.
+      </t>
+    </abstract>
+  </front>
+
+  <middle>
+    <section anchor="intro" numbered="true">
+      <name>Introduction</name>
+      <t>
+        Modern adaptive data-processing and compression pipelines frequently switch encoding
+        strategies per data block based on local stream characteristics. Conventional archive
+        containers either mandate a single compression algorithm, require prior knowledge of
+        total stream length before emitting headers (precluding live socket transport), or
+        omit cryptographic binding between container metadata and encrypted payloads.
+      </t>
+      <t>
+        The Enshark (.esk) binary container format addresses these requirements while strictly
+        separating the transport container layer from underlying payload codecs. An .esk
+        stream provides:
+      </t>
+      <ul>
+        <li>
+          <strong>Codec Agnosticism:</strong> Each chunk carries a 1-byte Codec Identifier
+          allowing encoders to mix uncompressed raw frames and arbitrary codec payloads
+          within the same stream.
+        </li>
+        <li>
+          <strong>Dual-Mode Operation:</strong> Support for both seekable fixed-size
+          archives (with an upfront SHA-512 integrity anchor) and unbounded non-seekable
+          socket streams (with an authenticated end-of-stream trailer).
+        </li>
+        <li>
+          <strong>Pure-Integer Determinism:</strong> Complete avoidance of floating-point
+          arithmetic across all framing, sizing, and verification operations.
+        </li>
+        <li>
+          <strong>Forward Extensibility:</strong> A 16-bit extension header length,
+          distinction between critical and advisory flags, and a dedicated private codec
+          namespace.
+        </li>
+      </ul>
+      <t>
+        Note: This specification supersedes the earlier experimental draft
+        "draft-heilos-eulno-elp8-00".
+      </t>
+    </section>
+
+    <section anchor="conventions" numbered="true">
+      <name>Conventions, Arithmetic, and Endianness</name>
+      <t>
+        The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD",
+        "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this
+        document are to be interpreted as described in BCP 14 <xref target="RFC2119"/>
+        <xref target="RFC8174"/> when, and only when, they appear in all capitals, as shown here.
+      </t>
+
+      <section anchor="integer-mandate" numbered="true">
+        <name>Pure-Integer (Z) Arithmetic Mandate</name>
+        <t>
+          To guarantee bit-exact determinism across heterogeneous CPU architectures and
+          enable execution in kernel-space or floating-point-disabled environments, all
+          length, offset, counter, and boundary calculations in the .esk container layer
+          MUST be performed exclusively using unsigned fixed-width integers (uint8_t,
+          uint16_t, uint32_t, uint64_t) over modular integer rings (Z / 2^n Z).
+          Implementations MUST NOT use IEEE 754 floating-point arithmetic in container
+          parsing, framing, or validation logic.
+        </t>
+      </section>
+
+      <section anchor="endianness" numbered="true">
+        <name>Byte Ordering Rules</name>
+        <t>
+          All multi-byte integer fields defined by the .esk container header, TLV extension
+          headers, and chunk frame headers MUST be encoded in big-endian (network) byte
+          order. Underlying cryptographic primitives (Argon2id, ChaCha20, and Poly1305)
+          retain the little-endian byte ordering specified by their respective normative
+          references (<xref target="RFC9106"/> and <xref target="RFC8439"/>).
+        </t>
+      </section>
+    </section>
+
+    <section anchor="container-layout" numbered="true">
+      <name>ESK Binary Container Layout</name>
+      <t>
+        Every compliant .esk stream begins with an 88-byte Primary Header consisting of a
+        24-byte Base Header followed immediately by a 64-byte SHA-512 Anchor Hash. Depending
+        on active flags and the 16-bit Extension Header Length, optional authentication,
+        TLV extension, and cryptographic stream prefixes follow before the framed payload.
+      </t>
+
+      <artwork type="ascii-art"><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                Magic Bytes (0x45 0x53 0x4B 0x21)              | 0x00
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|    Version    |     Flags     |   Extension Header Len (u16)  | 0x04
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                   Original Size (uint64)                      | 0x08
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                   Payload Length (uint64)                     | 0x10
+|                                                               |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                                                               | 0x18
++                   Anchor Hash (SHA-512, 64 bytes)             +
+|                              ...                              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|        [Optional] HMAC-SHA512 Tag (64 bytes, if Flag 0x08)    | 0x58
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|        [Optional] TLV Extension Block (Extension Header Len)  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|        [Optional] Vault Crypto Prefix (40 bytes, if Flag 0x10)|
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|                   Framed Chunk Stream ...                     |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+      ]]></artwork>
+
+      <section anchor="base-header-fields" numbered="true">
+        <name>Primary Header Field Definitions</name>
+        <dl>
+          <dt>Magic Bytes (4 bytes, offset 0x00):</dt>
+          <dd>
+            MUST be the exact hexadecimal sequence 0x45 0x53 0x4B 0x21 (ASCII "ESK!").
+            Decoders MUST reject streams with any other prefix.
+          </dd>
+          <dt>Version (uint8_t, offset 0x04):</dt>
+          <dd>
+            Format version number. MUST be set to 0x01 for this specification. Decoders
+            MUST reject unsupported version numbers.
+          </dd>
+          <dt>Flags (uint8_t, offset 0x05):</dt>
+          <dd>
+            <t>
+              Bitmask controlling container framing, authentication, encryption, and
+              extensibility:
+            </t>
+            <ul>
+              <li>
+                <strong>Bits 0..1 (0x01, 0x02) - Reserved Advisory Flags:</strong>
+                MUST be set to 0x00 by encoders conforming to this version. Decoders
+                MUST ignore unknown values in Bits 0..1 to preserve forward compatibility
+                with non-breaking metadata hints.
+              </li>
+              <li>
+                <strong>Bit 2 (0x04) - FLAG_MULTI_CHUNK:</strong>
+                When set to 1 in unencrypted, non-streaming mode, a 32-bit unsigned
+                integer (num_chunks) immediately precedes the first chunk frame. When
+                FLAG_ENCRYPTED (0x10) or FLAG_STREAMING (0x20) is set, this flag MUST
+                be ignored by decoders and frame boundaries are determined solely by
+                frame headers and end-of-stream markers.
+              </li>
+              <li>
+                <strong>Bit 3 (0x08) - FLAG_AUTH_HMAC:</strong>
+                When set to 1, a 64-byte HMAC-SHA512 tag (<xref target="RFC2104"/>)
+                follows immediately at offset 0x58, computed over the 88-byte Primary
+                Header (and any TLV Extension Block, if present).
+              </li>
+              <li>
+                <strong>Bit 4 (0x10) - FLAG_ENCRYPTED:</strong>
+                When set to 1, the payload stream is encrypted using Argon2id key
+                derivation and XChaCha20-Poly1305 AEAD secretstream framing as defined
+                in <xref target="aead-layer"/>.
+              </li>
+              <li>
+                <strong>Bit 5 (0x20) - FLAG_STREAMING:</strong>
+                When set to 1, the container operates in unbounded socket-streaming mode
+                as defined in <xref target="socket-streaming"/>.
+              </li>
+              <li>
+                <strong>Bits 6..7 (0x40, 0x80) - Reserved Critical Flags:</strong>
+                MUST be set to 0x00 by encoders conforming to this version. If a decoder
+                encounters a non-zero bit in Bits 6..7, it MUST immediately abort
+                processing with an unsupported-feature error.
+              </li>
+            </ul>
+          </dd>
+          <dt>Extension Header Length (uint16_t, offset 0x06):</dt>
+          <dd>
+            Unsigned 16-bit integer specifying the exact byte length of the optional
+            TLV Extension Block (0..65535 bytes). Encoders not emitting extensions MUST
+            set this field to 0x0000.
+          </dd>
+          <dt>Original Size (uint64_t, offset 0x08):</dt>
+          <dd>
+            Exact uncompressed byte length of the payload stream. When FLAG_STREAMING
+            (0x20) is set, encoders MUST set this field to 0x0000000000000000 and
+            decoders MUST determine the final uncompressed length from the End-of-Stream
+            Trailer Frame.
+          </dd>
+          <dt>Payload Length (uint64_t, offset 0x10):</dt>
+          <dd>
+            Exact byte length of the framed payload following all header blocks. When
+            FLAG_ENCRYPTED (0x10) or FLAG_STREAMING (0x20) is set, encoders MUST set
+            this field to 0x0000000000000000 prior to computing header AAD/MAC values,
+            and decoders MUST ignore this field and read until the cryptographic
+            FINAL tag or End-of-Stream Trailer Frame.
+          </dd>
+          <dt>Anchor Hash (64 bytes, offset 0x18):</dt>
+          <dd>
+            FIPS 180-4 SHA-512 digest (<xref target="FIPS180-4"/>) computed over the
+            entire uncompressed input stream. When FLAG_STREAMING (0x20) is set,
+            encoders MUST zero-fill all 64 bytes (0x00) in the Primary Header and
+            transmit the final SHA-512 digest inside the End-of-Stream Trailer Frame.
+          </dd>
+        </dl>
+      </section>
+
+      <section anchor="tlv-extensions" numbered="true">
+        <name>TLV Extension Header Mechanism</name>
+        <t>
+          When Extension Header Length (offset 0x06) is greater than zero, the specified
+          number of bytes immediately follows the Anchor Hash (or HMAC-SHA512 tag, if
+          Flag 0x08 is active). The extension block consists of sequential Type-Length-Value
+          (TLV) records:
+        </t>
+        <artwork type="ascii-art"><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+|   Ext Type    |  Ext Flags    |       Ext Value Length (u16)  |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+|                   Ext Value (0 .. 65535 bytes) ...            |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+        ]]></artwork>
+        <t>
+          To prevent parser CPU amplification, an Extension Block MUST NOT contain more
+          than 64 sequential TLV records, and every TLV record MUST carry Ext Value Length
+          &gt;= 1. If Bit 7 (0x80) of Ext Flags is 0 (Advisory TLV), decoders that do not
+          recognize Ext Type MUST skip Ext Value Length bytes safely. If Bit 7 (0x80) is 1
+          (Critical TLV), unrecognized Ext Types MUST cause immediate decoding failure.
+          Decoders MUST verify that the sum of all TLV record lengths equals Extension
+          Header Length exactly.
+        </t>
+      </section>
+    </section>
+    <section anchor="chunk-framing" numbered="true">
+      <name>Codec-Agnostic Chunk Framing</name>
+      <t>
+        The payload stream is partitioned into sequential frames. Each frame begins with
+        a fixed 9-byte big-endian Frame Header followed by Chunk Compressed Size bytes
+        of codec-specific payload:
+      </t>
+      <artwork type="ascii-art"><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+|   Codec ID    |          Chunk Original Size (uint32)         |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+| (cont.)       |         Chunk Compressed Size (uint32)        |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+| (cont.)       |          Chunk Payload Bytes ...              |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+      ]]></artwork>
+
+      <section anchor="codec-ids" numbered="true">
+        <name>Codec ID Allocation and Incompressibility Guard</name>
+        <t>
+          The 8-bit Codec ID field decouples container framing from compression algorithms:
+        </t>
+        <ul>
+          <li>
+            <strong>0x00 (Raw Identity Bypass):</strong> Uncompressed raw data. Chunk
+            Compressed Size MUST equal Chunk Original Size. Every compliant implementation
+            MUST support Codec ID 0x00 to guarantee bounded overhead on incompressible or
+            high-entropy inputs.
+          </li>
+          <li>
+            <strong>0x01 .. 0x7F (Standardized Codec Space):</strong> Reserved for publicly
+            specified compression codecs and multi-stage pipelines.
+          </li>
+          <li>
+            <strong>0x80 .. 0xFD (Private / Experimental Space):</strong> Available for
+            application-specific, proprietary, or autonomous adaptive codecs without
+            central coordination.
+          </li>
+          <li>
+            <strong>0xFE (Control / Self-Test Handshake Frame):</strong> Reserved for
+            optional bidirectional pre-transfer link and integrity verification
+            (<xref target="socket-streaming"/>).
+          </li>
+          <li>
+            <strong>0xFF (Control / End-of-Stream Frame):</strong> Reserved for stream
+            termination and final SHA-512 verification (<xref target="socket-streaming"/>).
+          </li>
+        </ul>
+      </section>
+
+      <section anchor="frame-bounds" numbered="true">
+        <name>Frame Size Bounds and Zero-Length Data Prohibition</name>
+        <t>
+          To prevent memory exhaustion and eliminate any possibility of 32-bit block-counter
+          wrap-around in underlying stream ciphers, no single chunk frame MAY exceed
+          2^30 bytes (1,073,741,824 bytes / 1 GiB) in either Chunk Original Size or Chunk
+          Compressed Size. Implementations SHOULD use a default maximum chunk size of
+          64 MiB (67,108,864 bytes).
+        </t>
+        <t>
+          To prevent state-machine stalling and zero-payload flooding attacks, data frames
+          (Codec IDs 0x00..0xFD) MUST carry Chunk Original Size &gt;= 1 and Chunk Compressed
+          Size &gt;= 1. Zero-length original sizes are permitted exclusively for Control
+          Frames (0xFE and 0xFF). Decoders MUST abort immediately if any frame violates
+          these bounds or if decompressed output exceeds Chunk Original Size.
+        </t>
+      </section>
+    </section>
+
+    <section anchor="socket-streaming" numbered="true">
+      <name>Unbounded Socket Streaming Mode (Flag 0x20)</name>
+      <t>
+        When FLAG_STREAMING (0x20) is set, an encoder MAY transmit an .esk container over
+        a non-seekable transport (such as a TCP socket, TLS session, or POSIX pipe) without
+        buffering the entire input stream in memory beforehand.
+      </t>
+      <ol>
+        <li>
+          The encoder emits the 88-byte Primary Header with Original Size = 0, Payload
+          Length = 0, and Anchor Hash = 64 zero bytes (0x00), followed by any TLV
+          Extension Block and (if Flag 0x10 is set) the 40-byte Vault Crypto Prefix.
+        </li>
+        <li>
+          <strong>Optional Pre-Transfer Self-Test Handshake (Codec ID 0xFE):</strong> On
+          bidirectional transports, the sender MAY emit a 32-byte cryptographically random
+          sender challenge (Nonce_C) inside a frame with Codec ID = 0xFE, Chunk Original
+          Size = 0, and Chunk Compressed Size = 32. To prevent handshake flooding and
+          mid-stream state confusion, a Codec ID 0xFE frame is permitted EXCLUSIVELY as
+          frame index 0 (immediately following the header blocks); any 0xFE frame appearing
+          later in the stream MUST cause immediate connection termination. A compliant
+          receiver responds with a 104-byte acknowledgment frame (Codec ID = 0xFE, Chunk
+          Original Size = 0, Chunk Compressed Size = 104) containing:
+          [Receiver Nonce_R (32 bytes)][SHA-512("ESK-PROBE-ACK-V1" || Nonce_C || Nonce_R || Primary Header) (64 bytes)]
+          [Max Accepted Chunk Size (uint32_t, 4 bytes)][Receiver Capability Mask (uint32_t, 4 bytes)].
+          Note that without FLAG_ENCRYPTED (0x10) or an underlying authenticated transport
+          (e.g., TLS), the Codec ID 0xFE handshake provides liveness and parameter probing
+          ONLY and MUST NOT be treated as cryptographic peer authentication. If verification
+          fails or times out, the sender MUST abort without transmitting payload data.
+        </li>
+        <li>
+          Data chunks are emitted sequentially using Codec IDs 0x00..0xFD while updating
+          a running SHA-512 context over the uncompressed chunk bytes.
+        </li>
+        <li>
+          Upon reaching end-of-input, the encoder MUST emit an End-of-Stream Trailer Frame
+          with Codec ID = 0xFF, Chunk Original Size = 0x00000000, Chunk Compressed Size =
+          0x00000048 (72 bytes), and a 72-byte trailer payload consisting of:
+          [Final Uncompressed Stream Size (uint64_t, 8 bytes)][Final SHA-512 Digest (64 bytes)].
+        </li>
+        <li>
+          If FLAG_ENCRYPTED (0x10) is active, the End-of-Stream Trailer Frame MUST be
+          encrypted inside the final AEAD record carrying SHARK_TAG_FINAL (0x03).
+        </li>
+      </ol>
+      <t>
+        Decoders operating in streaming mode MUST reject any stream that reaches transport
+        EOF without receiving a valid Codec ID 0xFF End-of-Stream Trailer Frame matching
+        both the accumulated uncompressed byte count and the accumulated SHA-512 digest.
+        Furthermore, to prevent container smuggling, NO bytes MAY follow the Codec ID 0xFF
+        End-of-Stream Trailer Frame (or the final AEAD record carrying tag 0x03); decoders
+        MUST reject any stream containing trailing data after stream termination.
+      </t>
+     </section>
+    <section anchor="aead-layer" numbered="true">
+      <name>Cryptographic Authentication and AEAD Encryption Layer</name>
+      <section anchor="hmac-auth" numbered="true">
+        <name>Header Origin Authentication (Flag 0x08)</name>
+        <t>
+          When FLAG_AUTH_HMAC (0x08) is set, a 64-byte HMAC-SHA512 tag (<xref target="RFC2104"/>)
+          is placed immediately after the Anchor Hash. The MAC is computed over the
+          concatenation of the 88-byte Primary Header and the TLV Extension Block (if
+          Extension Header Length &gt; 0). Verification MUST use a constant-time comparison
+          function.
+        </t>
+      </section>
+      <section anchor="vault-aead" numbered="true">
+        <name>Argon2id + XChaCha20-Poly1305 SecretStream (Flag 0x10)</name>
+        <t>
+          When FLAG_ENCRYPTED (0x10) is set, a 40-byte Vault Crypto Prefix immediately
+          precedes the encrypted frame stream, consisting of a 16-byte cryptographically
+          random Salt followed by a 24-byte Stream Header (Nonce24).
+        </t>
+        <ul>
+          <li>
+            <strong>Key Derivation:</strong> A 32-byte master key is derived from the UTF-8
+            passphrase and 16-byte Salt using Argon2id v0x13 (<xref target="RFC9106"/>) with
+            default parameters: parallelism p = 1, tag length T = 32 bytes, memory cost
+            m = 65536 KiB (64 MiB), and iterations t = 2.
+          </li>
+          <li>
+            <strong>Stream Initialization:</strong> A 32-byte subkey is derived via HChaCha20
+            over the master key and the first 16 bytes of Nonce24. The 12-byte ChaCha20 nonce
+            is initialized with a little-endian uint32_t frame counter set to 1 in bytes 0..3
+            and the remaining 8 bytes of Nonce24 in bytes 4..11.
+          </li>
+          <li>
+            <strong>Record Framing:</strong> Each plaintext chunk frame is prepended with a
+            1-byte stream tag (0x00 = MESSAGE, 0x02 = REKEY, 0x03 = FINAL) and encrypted with
+            ChaCha20-Poly1305 (<xref target="RFC8439"/>, counter 0 for Poly1305 one-time key,
+            counter 1 for tag, counter &gt;= 2 for payload), prefixed on the wire by a
+            big-endian uint32_t ciphertext length (plaintext_len + 17).
+          </li>
+          <li>
+            <strong>Rekeying Interval:</strong> Senders SHOULD emit a record carrying tag
+            0x02 (REKEY) before exceeding 2^24 AEAD records under a single derived subkey.
+          </li>
+          <li>
+            <strong>Header AAD Binding:</strong> For encrypted frame index 0, the Associated
+            Authenticated Data (AAD) passed to Poly1305 MUST be the exact concatenation of
+            the 88-byte Primary Header, the 64-byte HMAC-SHA512 tag (if Flag 0x08 is set),
+            and any TLV Extension Block. Subsequent frames pass empty AAD.
+          </li>
+          <li>
+            <strong>Truncation and Trailing-Data Protection:</strong> The final frame MUST
+            carry tag 0x03 (FINAL). Decoders MUST reject any encrypted stream lacking a
+            valid FINAL tag or containing any unauthenticated trailing bytes after the
+            FINAL record. Receivers MUST immediately close or abort the transport upon
+            encountering trailing bytes after tag 0x03.
+          </li>
+        </ul>
+      </section>
+    </section>
+
+    <section anchor="security" numbered="true">
+      <name>Security Considerations</name>
+      <ol>
+        <li>
+          <strong>Bounded Resource Allocation &amp; Pre-Transfer Probing:</strong> Decoders
+          MUST enforce strict per-chunk memory ceilings (<xref target="frame-bounds"/>) and
+          MUST NOT pre-allocate large buffers solely from untrusted header fields. On
+          interactive network sockets, implementations SHOULD use the Codec ID 0xFE
+          Self-Test Handshake (<xref target="socket-streaming"/>) to verify link liveness
+          and negotiate chunk limits prior to invoking expensive payload decoders.
+        </li>
+        <li>
+          <strong>Anti-Downgrade Policy Enforcement:</strong> Receivers MUST enforce a local
+          minimum security policy (e.g., requiring FLAG_ENCRYPTED 0x10 and/or FLAG_AUTH_HMAC
+          0x08) and MUST reject streams that omit required security flags before responding
+          to any handshake or processing payload frames.
+        </li>
+        <li>
+          <strong>Adversarial Complexity Guard:</strong> Adaptive encoders SHOULD enforce
+          deterministic per-chunk step or cycle budgets and fall back to Codec ID 0x00
+          (Raw Identity Bypass) when adversarial or high-entropy inputs yield insufficient
+          entropy reduction.
+        </li>
+        <li>
+          <strong>Compression Side-Channel Awareness (CRIME/BREACH):</strong> When combining
+          compression (Codec IDs 0x01..0xFD) with encryption (FLAG_ENCRYPTED 0x10),
+          applications MUST NOT concatenate secret authentication tokens with attacker-controlled
+          inputs inside the same compressed chunk, as ciphertext length variations could
+          leak secret prefixes. Sensitive secrets SHOULD be transmitted using Codec ID 0x00.
+        </li>
+        <li>
+          <strong>Atomic Commit and Verification:</strong> File decoders MUST write output to
+          an isolated temporary file and rename it atomically only after SHA-512 Anchor Hash
+          (and optional HMAC/AEAD) verification succeeds in constant time.
+        </li>
+        <li>
+          <strong>Key Memory Hygiene:</strong> Implementations deriving Argon2id keys SHOULD
+          lock key arenas in physical RAM and overwrite sensitive buffers using non-optimizable
+          zeroization routines immediately after use.
+        </li>
+        <li>
+          <strong>Path Canonicalization:</strong> Higher-level directory bundlers encapsulated
+          within an .esk stream MUST validate and canonicalize all relative paths to prevent
+          directory traversal or symlink overwrite attacks.
+        </li>
+      </ol>
+    </section>
+
+    <section anchor="iana" numbered="true">
+      <name>IANA Considerations</name>
+      <t>
+        This document requests registration of the vendor media type application/vnd.esk
+        in the IANA "Media Types" registry:
+      </t>
+      <ul>
+        <li>Type name: application</li>
+        <li>Subtype name: vnd.esk</li>
+        <li>Required parameters: N/A</li>
+        <li>Optional parameters: N/A</li>
+        <li>Encoding considerations: binary</li>
+        <li>Security considerations: See Section 6 of this document.</li>
+        <li>Interoperability considerations: Container headers use big-endian byte order; cryptographic primitives follow RFC 8439 and RFC 9106.</li>
+        <li>Published specification: This document.</li>
+        <li>Applications that use this media type: Enshark archival and streaming utilities.</li>
+        <li>Magic number(s): 4-byte magic 0x45 0x53 0x4B 0x21 ("ESK!") followed by 1-byte version 0x01 (5 bytes total at offset 0x00..0x04).</li>
+        <li>File extension(s): .esk</li>
+        <li>Person &amp; email address to contact for further information: Robin Heilos &lt;mccalm@outlook.de&gt;</li>
+        <li>Intended usage: COMMON</li>
+        <li>Change controller: Robin Heilos</li>
+      </ul>
+    </section>
+  </middle>
+
+  <back>
+    <references>
+      <name>Normative References</name>
+      <reference anchor="FIPS180-4" target="https://nist.gov/pubs/fips/180-4/upd1/final">
+        <front>
+          <title>Secure Hash Standard (SHS)</title>
+          <author><organization>National Institute of Standards and Technology (NIST)</organization></author>
+          <date year="2015" month="August"/>
+        </front>
+        <seriesInfo name="FIPS PUB" value="180-4"/>
+      </reference>
+      <reference anchor="RFC2104" target="https://rfc-editor.org/info/rfc2104">
+        <front>
+          <title>HMAC: Keyed-Hashing for Message Authentication</title>
+          <author initials="H." surname="Krawczyk"/>
+          <author initials="M." surname="Bellare"/>
+          <author initials="R." surname="Canetti"/>
+          <date year="1997" month="February"/>
+        </front>
+        <seriesInfo name="RFC" value="2104"/>
+      </reference>
+      <reference anchor="RFC2119" target="https://rfc-editor.org/info/rfc2119">
+        <front>
+          <title>Key words for use in RFCs to Indicate Requirement Levels</title>
+          <author initials="S." surname="Bradner"/>
+          <date year="1997" month="March"/>
+        </front>
+        <seriesInfo name="BCP" value="14"/>
+        <seriesInfo name="RFC" value="2119"/>
+      </reference>
+      <reference anchor="RFC8174" target="https://rfc-editor.org/info/rfc8174">
+        <front>
+          <title>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</title>
+          <author initials="B." surname="Leiba"/>
+          <date year="2017" month="May"/>
+        </front>
+        <seriesInfo name="BCP" value="14"/>
+        <seriesInfo name="RFC" value="8174"/>
+      </reference>
+      <reference anchor="RFC8439" target="https://rfc-editor.org/info/rfc8439">
+        <front>
+          <title>ChaCha20 and Poly1305 for IETF Protocols</title>
+          <author initials="Y." surname="Nir"/>
+          <author initials="A." surname="Langley"/>
+          <date year="2018" month="June"/>
+        </front>
+        <seriesInfo name="RFC" value="8439"/>
+      </reference>
+      <reference anchor="RFC9106" target="https://rfc-editor.org/info/rfc9106">
+        <front>
+          <title>Argon2 Memory-Hard Function for Password Hashing and Proof-of-Work Applications</title>
+          <author initials="A." surname="Biryukov"/>
+          <author initials="D." surname="Dinu"/>
+          <author initials="D." surname="Khovratovich"/>
+          <author initials="S." surname="Josefsson"/>
+          <date year="2021" month="September"/>
+        </front>
+        <seriesInfo name="RFC" value="9106"/>
+      </reference>
+    </references>
+  </back>
+</rfc>
