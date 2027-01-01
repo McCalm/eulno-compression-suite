@@ -6,7 +6,7 @@ where gcc >nul 2>&1
 if not errorlevel 1 (
     echo [BUILD] Compiling cli\enshark_cli.exe with GCC C99...
     set RES_OBJ=
-    if exist "eulno_shark.ico" (
+    if exist "enshark.ico" (
         where windres >nul 2>&1
         if not errorlevel 1 (
             windres enshark_cli.rc -O coff -o enshark_cli.res

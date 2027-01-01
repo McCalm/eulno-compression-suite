@@ -2,11 +2,11 @@
  * FILE:         cli/enshark_cli.c
  * AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
  * LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
- * CODENAME:     EULNO
- * PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+ * CODENAME:     ENSHARK
+ * PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
  * MODULE:       Native C99 Win32 Console-Buffer TUI Host for Official Shark Engine
- * VERSION:      v2.0.0-beta
- * DATE:         2026-12-21 21:38
+ * VERSION:      v2.2.0-beta
+ * DATE:         2026-12-31
  *
  * DESCRIPTION:  Lightweight Win32 TUI host that updates live Memory Pool,
  *               Current File, Timestamp, and bottom status row scroll-immune via
