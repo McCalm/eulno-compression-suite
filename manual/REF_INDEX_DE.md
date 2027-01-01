@@ -1,6 +1,6 @@
-# enshark (.elp8) v2.1.1-beta — Kanonischer Mathematischer & Algorithmischer REF-Index (`REF_INDEX_DE.md`)
+# enshark (.esk) v2.1.1-beta — Kanonischer Mathematischer & Algorithmischer REF-Index (`REF_INDEX_DE.md`)
 
-- **Projekt:** `enshark (.elp8)` — Deterministische Ganzzahl- & 3D-Tetraeder-Pyramiden-Kompression & Vault
+- **Projekt:** `enshark (.esk)` — Deterministische Ganzzahl- & 3D-Tetraeder-Pyramiden-Kompression & Vault
 - **Autor:** Robin Heilos (McCalm) `<mccalm@outlook.de>`
 - **Standard:** `§ 16` Einheitliches Register (`UPPER_SNAKE_CASE` = Konstanten/Enums | `lower_snake_case` = C99/Python-Funktionen)
 - **Invariante:** $\Phi^{-1}(\Phi(X)) = X \;\forall X \in \{0..255\}^L$ (`0 Float`, `0 Quadrate`, `0 Kuben`)

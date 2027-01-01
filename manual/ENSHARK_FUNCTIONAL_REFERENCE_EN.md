@@ -1,16 +1,13 @@
-
-# Release v2.1.1-beta: enshark — Smart AI-Powered Lossless File Archiver & Compressor (`.elp8`)
-
-##### (`CODENAME: EULNO`)
+# Release v2.2.0-beta: enshark — Smart AI-Powered Lossless File Archiver & Compressor (`.esk`)
 
 **Functional Reference & User Guide**
 
-* **Software Version:** `enshark` Engine & CLI Suite `v2.1.1-beta` (`.elp8`)
-* **Standardization:** Compliant with IETF Internet-Draft `draft-heilos-eulno-elp8-00`
+* **Software Version:** `enshark` Engine & CLI Suite `v2.2.0-beta` (`.esk`)
+* **Standardization:** Compliant with IETF Internet-Draft `draft-enshark-esk-00` (superseding `draft-heilos-eulno-elp8-00`)
 * **Author & Project Lead:** Robin Heilos (McCalm)
-* **Project Portals:** https://enshark.org | https://eulno.org | Hugging Face | GitHub
+* **Project Portals:** https://enshark.org | Hugging Face | GitHub
 * **License:** GNU Affero General Public License v3.0 (`GNU AGPLv3`) / Commercial Enterprise License
-* **Document Status:** English Reference Edition (December 2026 · Release `v2.1.1-beta` · `SBW2 v4`)
+* **Document Status:** English Reference Edition (December 2026 · Release `v2.2.0-beta` · `SBW2 v4`)
 
 ---
 
@@ -62,9 +59,9 @@ So you can rely on this blindly, **enshark** additionally computes an incorrupti
 For mathematicians, physicists, and computer scientists, **enshark**'s  elegance lies in formulating data compression not as a heuristic approximation, but as a strictly deterministic, algebraically closed system over discrete structures:
 
 - **Bijectivity and Strict Information Conservation (Losslessness):**
-  Let Σ := {0, 1, …, 255} ≅ ℤ/256ℤ be the byte alphabet and Σ* be the set of all finite byte streams (including the empty file of length |X| = 0). The codec defines a strictly bijective mapping between Σ* and the image set of all well-formed ELP8 container archives A_ELP8 := Φ(Σ*) ⊂ Σ*:
+  Let Σ := {0, 1, …, 255} ≅ ℤ/256ℤ be the byte alphabet and Σ* be the set of all finite byte streams (including the empty file of length |X| = 0). The codec defines a strictly bijective mapping between Σ* and the image set of all well-formed ESK container archives A_ESK := Φ(Σ*) ⊂ Σ*:
 
-  Φ : Σ* ↔ A_ELP8
+  Φ : Σ* ↔ A_ESK
 
   For every valid input file X ∈ Σ*, there exists a unique, deterministic inverse mapping Φ⁻¹ without loss of total information content (analogous to a discrete conservation law):
 
@@ -158,7 +155,7 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 
 ![Figure 10](images/en_abb_10.png)
 
-*Figure 2.7: Gear G1 – Turbo-ZigZag (The Universal Difference Artist) Overview – Through targeted difference calculation and dynamic striding, **enshark** transforms correlated raw data into a highly compressible stream of small deviations and achieves the smallest possible block for the `.elp8` archive.*
+*Figure 2.7: Gear G1 – Turbo-ZigZag (The Universal Difference Artist) Overview – Through targeted difference calculation and dynamic striding, **enshark** transforms correlated raw data into a highly compressible stream of small deviations and achieves the smallest possible block for the `.esk` archive.*
 
   Three simple everyday examples illustrate exactly how this works:
 
@@ -208,7 +205,7 @@ To ensure this competition runs at lightning speed even on huge files (such as a
 
 *Figure 2.14: Gear G2 – Hex-Nibble Transposition (The 64-Column Trick) – **enshark** splits every byte into its coarse high nibble and fine low nibble and aligns them vertically across 64 columns, grouping identical half-bytes into long, highly compressible runs.*
 
-  Yet how does **enshark** remember inside the compressed file which half-bytes belong together without wasting extra storage space? Quite simply: because two 4-bit half-bytes combine back into one full 8-bit byte, **enshark** packs two transposed high nibbles together into a new byte—followed immediately by two transposed low nibbles. The total byte count prior to entropy coding therefore remains identical (first half: all high nibbles; second half: all low nibbles). Inside the tiny block header of the `.elp8` archive, **enshark** records only the tag "Gear G2" and the original block length `N`. During decompression, the decoder splits the stream cleanly down the middle, reverses the 64-column transposition, and reassembles every high and low nibble bit-identically into its original byte.
+  Yet how does **enshark** remember inside the compressed file which half-bytes belong together without wasting extra storage space? Quite simply: because two 4-bit half-bytes combine back into one full 8-bit byte, **enshark** packs two transposed high nibbles together into a new byte—followed immediately by two transposed low nibbles. The total byte count prior to entropy coding therefore remains identical (first half: all high nibbles; second half: all low nibbles). Inside the tiny block header of the `.esk` archive, **enshark** records only the tag "Gear G2" and the original block length `N`. During decompression, the decoder splits the stream cleanly down the middle, reverses the 64-column transposition, and reassembles every high and low nibble bit-identically into its original byte.
 
 ![Figure 18](images/en_abb_18.png)
 
@@ -432,42 +429,35 @@ To ensure this competition runs at lightning speed even on huge files (such as a
   > 3. **Phase-Free Protection Against Permanent Cadence Shifts:** If an inserted byte shifts the entire 8-byte rhythm by one offset, the `SBW2 v4` AI immediately detects the drop in stride correlation via its 36 sensors and switches on the next chunk to a cadence-independent operator—backed by the **phase-free Gear-Hash deduplicator**, which matches recurring structures regardless of byte alignment. And if a region turns completely chaotic, the **MDL veto (`COL_00_RAW_BYPASS`)** engages immediately to prevent any data expansion.
 
 
-### 2.3 System Overview: How All Seven Gears (G0 to G6) Work Together – and How the elp8 Archive Is Formed
+### 2.3 System Overview: How All Seven Gears (G0 to G6) Work Together – and How the `.esk` Archive Is Formed
 
-Now that we have met each specialist tool individually, stepping back reveals how **enshark** orchestrates them in fractions of a second. Rather than forcing a file rigidly through a single algorithm, **enshark** divides the input data into manageable 1-MiB data blocks and routes each block through a seven-stage gearbox (Gear `G0` through Gear `G6`):
+Now that we have met each specialist tool individually, stepping back reveals how **enshark** orchestrates them in fractions of a second. Rather than forcing a file rigidly through a single algorithm, **enshark** divides the input data into manageable data blocks and routes each block through a multi-stage adaptive pipeline:
 
 - **Gear G0 (Raw Bypass / 1:1 Direct Pass):** If **enshark** already detects during the initial 16-KiB noise check ("Entropy Noise Check") that a block consists of completely random or pre-encrypted data, the transmission immediately shifts into neutral and stores the block unmodified `1:1`—without wasting CPU cycles or inflating the file.
-- **Gear G1 (Turbo-ZigZag) & Gear G6 (Wheel-8 Spiral):** These two fast full-block gears ("Fast Full-Block Gears") process the entire 1-MiB block directly end-to-end—Gear `G1` smooths gentle signed numerical waves, while Gear `G6` sorts recurring 8-byte cadences (such as 64-bit numbers) onto eight calm spoke tracks.
+- **Gear G1 (Turbo-ZigZag) & Gear G6 (Wheel-8 Spiral):** These two fast full-block gears ("Fast Full-Block Gears") process the entire block directly end-to-end—Gear `G1` smooths gentle signed numerical waves, while Gear `G6` sorts recurring 8-byte cadences (such as 64-bit numbers) onto eight calm spoke tracks.
 - **Gear G2 (Hex-Nibble), Gear G3 (3D Tetrahedron), Gear G4 (Bit-Planes & Pascal's Triangle) & Gear G5 (MTF + 3D Tetrahedron):** For more complex structures, **enshark** runs a lightning-fast 32-KiB sample test ("32 KiB Split-Probe" combining `16 KiB` from the start and `16 KiB` from the middle) to determine which of the four specialist gears delivers the best pre-ordering—allowing only the winner of this preliminary round to compete across the full block.
 
 At the end stands the incorruptible MDL referee ("MDL Selector – Smallest Size Wins," named after the mathematical principle of *Minimum Description Length*): it compares the actual byte sizes achieved by the candidates and admits exclusively the smallest lossless block.
 
-#### The `.elp8` Archive: An Open Standard with a Built-In Security Anchor
+#### The `.esk` Archive: An Open Standard with a Built-In Security Anchor
 
-All winning blocks are ultimately assembled into a single, compact container file: the `.elp8` archive (short for "EULNO Layered Protocol 8," identified by the `.elp8` file extension). To ensure maximum transparency and long-term future readiness, the binary `.elp8` container format has been officially submitted as a technical specification draft (Internet-Draft) under the identifier `draft-heilos-eulno-elp8-00`—including application for its dedicated internet media type `application/elp8` with the Internet Assigned Numbers Authority (IANA).
+All winning blocks are ultimately assembled into a single, compact container file: the `.esk` archive (**Enshark Stream Container**, identified by the `.esk` file extension). To ensure maximum transparency, socket-streaming capability, and long-term future readiness, the binary `.esk` container format has been officially submitted as an IETF Internet-Draft under the identifier **`draft-enshark-esk-00`** (superseding the earlier experimental draft `draft-heilos-eulno-elp8-00`)—including registration of the vendor media type **`application/vnd.esk`** with the Internet Assigned Numbers Authority (IANA). For seamless migration, **enshark `v2.2.0-beta`** automatically detects and extracts existing legacy `.esk` archives alongside native `.esk` files.
 
-What sets `.elp8` apart from conventional archive formats like `ZIP` is its active security anchor: classic archivers append a checksum passively at the end of a file, noticing errors only after extraction. The `.elp8` format reverses this principle: before compression begins, it computes a cryptographic fingerprint (Anchor Hash via `SHA-256` or `SHA-512`) over the original data and uses that exact fingerprint as the mathematical starting point (initial spoke `S₀`) to align the 8-spoke spiral wheel. Even the slightest tampering or transmission error is detected immediately—and the decompressor releases a file only when the newly computed fingerprint after extraction matches the stored anchor down to the very last bit (atomic quarantine verification).
+What sets `.esk` apart from conventional archive formats like `ZIP` is its active security anchor: classic archivers append a checksum passively at the end of a file, noticing errors only after extraction. The `.esk` format reverses this principle: before compression begins in file mode, it computes a cryptographic `SHA-512` fingerprint (Anchor Hash) over the original data and anchors it directly in the 88-byte primary header (while in unbounded socket-streaming mode `Flag 0x20`, the running `SHA-512` digest is verified via a terminating `Codec ID 0xFF` End-of-Stream Trailer Frame). Even the slightest tampering or transmission error is detected immediately—and the decompressor releases a file only when the newly computed fingerprint after extraction matches the stored anchor down to the very last bit (atomic quarantine verification).
 
-#### Overview of the `.elp8` File Header Structure
+#### Overview of the `.esk` Primary Header Structure (88 Bytes)
 
-Every `.elp8` file begins with a strictly standardized, self-describing header region (exactly `56`, `88`, or `152 bytes` depending on the selected security tier), enabling any program to immediately read all key parameters:
+Every `.esk` stream begins with a strictly standardized, Big-Endian 88-byte primary header, enabling any compliant parser to read all key parameters immediately:
 
-- **Magic Bytes (4 bytes):** The four ASCII characters `"ELP8"` immediately inform any operating system that this is an authentic **enshark** archive.
-- **Version & Flags (2 bytes):** Specifies the protocol version (`0x01`) and enables features via bit flags such as the counter-rotating spiral wheel, 7-gear block mode (`G0–G6`), or an optional digital origin authentication signature.
-- **Wheel Modulus & Hash Algorithm (2 bytes):** Defines the number of spokes (default: 8 spokes) as well as the cryptographic hash algorithm (`SHA-256` or `SHA-512`).
-- **Original Size & Payload Length (8 bytes each):** Two 64-bit integers recording to the exact byte how large the file was before and after compression—providing effective protection against so-called "decompression bombs."
-- **Cryptographic Anchor Hash (32 or 64 bytes):** The tamper-evident `SHA-256` or `SHA-512` fingerprint of the original file for self-verification and wheel alignment.
-- **Optional Origin Authentication Tag (64 bytes):** On request, an additional cryptographic seal (`HMAC-SHA512` or `Ed25519`) guaranteeing not only data integrity, but also sender authenticity.
+- **Magic Bytes (4 bytes, offset `0x00`):** The exact hexadecimal sequence `0x45 0x53 0x4B 0x21` (ASCII `"ESK!"`) immediately informs any operating system or network parser that this is an authentic **enshark** stream container.
+- **Version & Flags (2 bytes, offsets `0x04..0x05`):** Specifies the format version (`0x01`) and enables features via bit flags: `0x04` (`FLAG_MULTI_CHUNK`), `0x08` (`FLAG_AUTH_HMAC` 64-byte origin seal), `0x10` (`FLAG_ENCRYPTED` `Argon2id` + `XChaCha20-Poly1305` AEAD), `0x20` (`FLAG_STREAMING` unbounded socket-streaming mode), as well as forward-compatible advisory (`0x01..0x02`) and critical (`0x40..0x80`) flags.
+- **Extension Header Length (2 bytes `uint16_t`, offset `0x06`):** Specifies the byte length (`0..65535`) of an optional Type-Length-Value (**TLV**) extension block (up to 64 structured metadata records with Critical/Advisory bit separation).
+- **Original Size & Payload Length (8 bytes each, offsets `0x08..0x17`):** Two 64-bit integers recording to the exact byte how large the stream was before and after framing—providing effective protection against "decompression bombs."
+- **Cryptographic Anchor Hash (64 bytes, offset `0x18`):** The tamper-evident `SHA-512` (`FIPS 180-4`) fingerprint of the original data for self-verification and Wheel-8 sector alignment (`S₀`).
+- **Optional Origin Authentication Tag (64 bytes, offset `0x58`):** When `FLAG_AUTH_HMAC` (`0x08`) is set, an additional `HMAC-SHA512` seal (`RFC 2104`) covering the primary header and TLV extension block guarantees both integrity and sender authenticity.
 
-Below the header follow the individual compressed data blocks (chunks), each framed by a compact 9-byte header: `1 byte` for the selected gear (`G0` to `G6`), `4 bytes` for the block's original size, and `4 bytes` for its compressed size.
+Below the header follow the individual framed chunks, each prefixed by a compact 9-byte Big-Endian frame header: `1 byte` for the `Codec ID` (`0x00` Raw Bypass, `0x01..0x7F` standardized codecs, `0x80..0xFD` private/adaptive pipelines, `0xFE` optional bidirectional Self-Test Handshake probe, and `0xFF` End-of-Stream Trailer Frame), `4 bytes` for `Chunk Original Size`, and `4 bytes` for `Chunk Compressed Size`.
 
-![Figure 40](images/en_abb_40.png)
-
-*Figure 2.38: Overall Architecture of the **enshark** MDL Auto-Router (7-Gear System `G0–G6`) and the `.elp8` Archive – Every 1-MiB data block first passes a rapid noise check (`16 KiB`). Random data routes directly via Gear `G0` (Raw Bypass) into the archive, while structured data is evaluated in parallel across the full-block gears (`G1`, `G6`) and the winner of the 32-KiB Split-Probe (from `G2` to `G5`). The MDL referee ("Smallest Size Wins") selects the smallest representation for each block and writes it losslessly together with its block header into the `.elp8` archive.*
-
-![Figure 47](images/en_abb_47.png)
-
-*Figure 2.38B: `.elp8` Binary Container & `ENSH` 16-Byte Directory Framing – Structure of the self-verifying 88B / 152B master header (Big-Endian), deterministic Wheel-8 anchor alignment (`S₀`), self-framed partition payload blocks (`P₀..Pₙ`), and the deduplicated `ENSH` directory stream (`ENTRY_FILE`, `ENTRY_REF`, `ENTRY_SLICE`).*
 
 ### 2.4 Context and Tribute: From Euler and Noether to Four Disciplines Under One Roof
 
@@ -477,10 +467,10 @@ Euler unlocked the language of universal computation, number theory, and combina
 
 The very first test file on which **enshark**  proved its lossless compression and extraction was a short dedication to precisely these two role models. Their core ideal also forms the guiding thread of this manual: science and the joy of understanding belong to everyone—regardless of academic title, gender, or origin.
 
-Neither **enshark** nor the `.elp8` container format therefore claims to reinvent the natural laws of information. Every single tool in this system rests respectfully upon proven scientific foundations. What **enshark** has created out of enthusiasm for the interplay between mathematics, physics, and computer science, however, is the purposeful synthesis of methods from four disciplines within a unified container and compression architecture:
+Neither **enshark** nor the `.esk` container format therefore claims to reinvent the natural laws of information. Every single tool in this system rests respectfully upon proven scientific foundations. What **enshark** has created out of enthusiasm for the interplay between mathematics, physics, and computer science, however, is the purposeful synthesis of methods from four disciplines within a unified container and compression architecture:
 
-- **Cryptography Meets Geometry (The Hash-Coupled Mirror Wheel in `.elp8`):**
-  While conventional archive formats merely append a checksum as a passive verification value at the end of a file, the `.elp8` protocol weaves the cryptographic digest (`SHA-256` or `SHA-512`) directly into the geometric alignment of the data. The original file's fingerprint directly determines the starting spoke (`S₀`) of the counter-rotating modulo-8 spiral wheel ("Inward-Mirror-Split"). Data integrity and geometric order thus form an inseparable unity.
+- **Cryptography Meets Geometry (The Hash-Coupled Mirror Wheel in `.esk`):**
+  While conventional archive formats merely append a checksum as a passive verification value at the end of a file, the `.esk` protocol weaves the cryptographic digest (`SHA-256` or `SHA-512`) directly into the geometric alignment of the data. The original file's fingerprint directly determines the starting spoke (`S₀`) of the counter-rotating modulo-8 spiral wheel ("Inward-Mirror-Split"). Data integrity and geometric order thus form an inseparable unity.
 
 - **3D Geometry as a Table-Free Data Sorter (Gear G3 – Tetra3D):**
   Tetrahedral structures have long been established in physics, fluid dynamics, and computer graphics. **enshark** transfers the principle of the regular tetrahedron—as the smallest genuine three-dimensional spatial simplex (3-simplex)—onto linear memory blocks. By decomposing `2×2×2` data cubes into complementary four-point pyramids, spatially adjacent values are brought together strictly deterministically via a fixed bijective index mapping without the storage overhead of auxiliary position tables.
@@ -495,9 +485,9 @@ In this spirit, **enshark**  is conceived not as a break with established scienc
 
 ### 2.5 Technical Summary for Researchers: Mathematical Notation and Structural Principles
 
-For readers from mathematics, computer science, and the natural sciences, this section summarizes **enshark**'s seven transformation gears as well as the geometric phase coupling of the `.elp8` container in unified formal notation.
+For readers from mathematics, computer science, and the natural sciences, this section summarizes **enshark**'s seven transformation gears as well as the geometric phase coupling of the `.esk` container in unified formal notation.
 
-- **1. Bijective Block Transformations and `.elp8` Phase Anchors:**
+- **1. Bijective Block Transformations and `.esk` Phase Anchors:**
   The input file X ∈ Σ* is partitioned into disjoint data blocks (chunks) B ∈ Σⁿ of length n bytes (standard block size n = 2²⁰ bytes = 1 MiB; final block correspondingly shorter). All length-preserving preprocessing stages g ∈ {G0, G1, G2, G3, G5, G6} define strictly bijective block permutations or byte bijections:
 
   T_g : Σⁿ → Σⁿ   mit   T_g⁻¹(T_g(B)) = B
@@ -665,7 +655,7 @@ In **version `v1.4.25-beta`**, **enshark** introduces a complete four-stage caus
 
 ![Figure 48](images/en_abb_48.png)
 
-*Figure 2.46: 13-Gear (`G0..G13`) Multi-Domain Routing Matrix – Interplay between the `SBW1` neural router, the 13 specialized compression kernels across all data domains, and the bit-exact `.elp8` output stream.*
+*Figure 2.46: 13-Gear (`G0..G13`) Multi-Domain Routing Matrix – Interplay between the `SBW1` neural router, the 13 specialized compression kernels across all data domains, and the bit-exact `.esk` output stream.*
 
 - **4. Intelligent Container Pre-Filters (`PE-BCJ` & `Pre-Inflate`):**
   Prior to block compression, `shark_pe_normalizer.dll` bijectively normalizes x86/x86-64 relative branch offsets (`0xE8`/`0xE9`) in executables and libraries (`.exe`, `.dll`) over ℤ/2³²ℤ, while `shark_preinflate.dll` reversibly unfolds embedded `RFC-1951` Deflate streams inside `ZIP`/`DOCX`/`XLSX`/`JAR`/`APK` containers (`EZIP`) with guaranteed `SHA-512` bit-identical restoration.
@@ -790,21 +780,15 @@ To uphold strict security, transparency, and reproducibility standards in produc
 
 **Note on Everyday Data Safety:**
 
-**enshark (`v2.1.0-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
-
-Now that we have looked behind the scenes in Chapter 2 and met both the geometric fundamentals (`G0` through `G6`) and the current `v2.1.0-beta` building blocks (`23 L1 operators OP_00..OP_22`, `7 C99 collectors COL_00..COL_06`, and the 3D Tetrahedron Pyramid AI `SBW2 v4`) of **enshark**, let us move into daily practice. The good news up front: in everyday use, you never have to worry about Pascal's Triangle, tetrahedron coordinates, bit-mixers, or spoke divisions. The built-in `SBW2 v4` AI and the MDL referee handle the entire analysis fully automatically—you simply pass in your file or folder, and **enshark** selects the optimal pipeline for every single data block.
-
-### 3.1 The Four Essential Core Commands in Daily Use
-
-For daily work with **enshark**, four self-explanatory primary commands suffice and can be invoked directly via the native console (`cli/enshark_cli.exe`) or from the `commands/` directory via `shark_pack.py`:
-
+**enshark (`v2.2.0-beta`)** protects every operation with a cryptographic `SHA-512` fingerprint (Anchor Hash) and atomic quarantine verification.
+...
 - **1. Compress a file or an entire folder losslessly (`-c` / `--compress`):**
   `enshark_cli.exe -c measurement_data.bin` *(or `python shark_pack.py -c measurement_data.bin`)*
-  **enshark** reads the source file (or an entire directory tree including empty subdirectories), computes the cryptographic `SHA-512` anchor hash up front, scans the stream with the Gear-Hash CDC deduplicator and the `SBW2 v4` pyramid AI, automatically selects the best pipeline (`OP_00..OP_22` → `COL_00..COL_06`) via the MDL router, and writes the secured `.elp8` archive. Use `-o target.elp8` to specify a custom output path if desired.
+  **enshark** reads the source file (or an entire directory tree including empty subdirectories), computes the cryptographic `SHA-512` anchor hash up front, scans the stream with the Gear-Hash CDC deduplicator and the `SBW2 v4` pyramid AI, automatically selects the best pipeline (`OP_00..OP_22` → `COL_00..COL_06`) via the MDL router, and writes the secured `.esk` container (`ESK!`). Use `-o target.esk` to specify a custom output path if desired.
 
 - **2. Extract an archive bit-identically and verify it (`-x` / `--extract`):**
-  `enshark_cli.exe -x measurement_data.bin.elp8` *(or `python shark_pack.py -x measurement_data.bin.elp8`)*
-  The decompressor reads the `.elp8` file header and self-describing `SP20` chunk frames, reverses every selected transformation via the multi-core decoder, and automatically verifies at the end that the newly computed `SHA-512` fingerprint matches the stored anchor hash down to the final bit.
+  `enshark_cli.exe -x measurement_data.bin.esk` *(or `python shark_pack.py -x measurement_data.bin.esk`)*
+  The decompressor reads the `.esk` (or legacy `.esk`) file header and self-describing `SP20` chunk frames, reverses every selected transformation via the multi-core decoder, rejects any unauthorized trailing bytes after stream termination, and automatically verifies at the end that the newly computed `SHA-512` fingerprint matches the stored anchor hash down to the final bit.
 
 - **3. Encrypt an archive with Argon2id + XChaCha20-Poly1305 (`-e` / `--encrypt`):**
   `enshark_cli.exe -c confidential.csv -e` *(or `python shark_pack.py -c confidential.csv -e`)*
@@ -848,19 +832,19 @@ Depending on the origin of your data, **enshark** automatically selects differen
 
 - **Example 4: Already Compressed Media (`ZIP`, `MP4`, `JPG`) or Encrypted Vaults:**
   - **Starting situation:** You compress a folder containing measurement logs alongside already heavily compressed videos or encrypted files.
-  - **What enshark does:** During the 16-KiB noise check, the router immediately recognizes that encrypted or pre-compressed blocks cannot be shrunk further. For those specific blocks, it shifts instantaneously into direct passthrough (`COL_00_RAW_BYPASS` / Gear `G0`), passes them through `1:1` with zero wasted time, and still protects them with the full cryptographic anchor hash of the `.elp8` container.
+  - **What enshark does:** During the 16-KiB noise check, the router immediately recognizes that encrypted or pre-compressed blocks cannot be shrunk further. For those specific blocks, it shifts instantaneously into direct passthrough (`COL_00_RAW_BYPASS` / Gear `G0`), passes them through `1:1` with zero wasted time, and still protects them with the full cryptographic anchor hash of the `.esk` container.
 
 ### 3.3 Built-In Safety Shields in Daily Operation
 
-To prevent accidental data loss from user error or corrupted files downloaded from the internet, **enshark** enforces the strict safety rules of the `.elp8` specification:
+To prevent accidental data loss from user error or corrupted files downloaded from the internet, **enshark** enforces the strict safety rules of the `.esk` specification:
 
 - **Atomic Quarantine During Decompression:** **enshark** always writes extracted data into a protected, hidden temporary file first. Only once every block has been completely restored and the cryptographic anchor hash matches 100 percent is the file promoted to its target destination. If a transmission error occurred, you never end up with a silently corrupted file.
 - **Protection Against Accidental Overwrites:** **enshark** automatically refuses to overwrite the source file directly and overwrites existing target files only when you explicitly authorize it (`-f` / `--force`).
-- **Protection Against "Decompression Bombs":** Because both the exact original size and the permitted chunk size are anchored inside the `.elp8` header, the decompressor aborts immediately if a tampered archive attempts to flood system memory uncontrollably.
+- **Protection Against "Decompression Bombs":** Because both the exact original size and the permitted chunk size are anchored inside the `.esk` header, the decompressor aborts immediately if a tampered archive attempts to flood system memory uncontrollably.
 
 ## CHAPTER 4: POSITIONING, STRENGTH PROFILE & PHYSICAL LIMITS
 
-After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of **enshark (`v2.1.1-beta`, `CODENAME: EULNO`)** compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
+After looking at practical operation, every user and technical reader naturally asks: where lies the distinct added value of **enshark (`v2.2.0-beta`)** compared to conventional single-algorithm archivers—and where do the immovable limits of data compression lie?
 
 ### 4.1 Positioning Relative to Classic Dictionary Archivers
 
@@ -869,7 +853,7 @@ Classic general-purpose archivers operate predominantly according to a single fi
 In structured numerical spaces, 64-bit sensor logs, multidimensional matrices, or AI weights, however, a pure text dictionary search frequently hits limits because identical numbers rarely recur as long exact byte strings, instead varying smoothly or sitting at fixed cadence intervals (e.g., every 8 bytes). This is precisely where **enshark** complements the classic world:
 
 - **Structural Pre-Ordering & AI Routing Ahead of Entropy Coding:** **enshark** does not replace proven entropy coding; instead, via the deterministic `SBW2 v4` AI brain, the 23 bijective 32-KiB operators (`OP_00..OP_22`), and the 7 native C99 collectors (`COL_00..COL_06`), it places a geometric, combinatorial, neural, and ring-arithmetic preprocessing stage ahead of it that makes hidden order visible in the first place.
-- **Active Integrity Anchor Instead of a Passive Checksum:** Whereas classic formats merely append a checksum at the end of a file, the `.elp8` format couples the cryptographic fingerprint (`SHA-256` / `SHA-512`) directly to wheel geometry and enforces an atomic quarantine check during decompression.
+- **Active Integrity Anchor Instead of a Passive Checksum:** Whereas classic formats merely append a checksum at the end of a file, the `.esk` format couples the cryptographic fingerprint (`SHA-256` / `SHA-512`) directly to wheel geometry and enforces an atomic quarantine check during decompression.
 - **Deliberate Specialization Instead of a One-Size-Fits-All Tool:** On plain prose, highly tuned dictionary archivers often already operate close to the optimum; **enshark** delivers its distinctive strength wherever number sequences, 8-byte cadences, sparse bit-planes, 2D tables, or three-dimensional neighborhoods dominate—while also achieving `20.03%` (`199.44 MB`) on full 1 GB multilingual XML streams (`enwik9`) under `--mode competition`.
 
 ### 4.2 Physical and Mathematical Limits (The Shannon Limit)
@@ -883,7 +867,7 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   The founder of information theory, Claude Shannon, proved in 1948 that every data source possesses a fixed lower bound for lossless compression: its entropy. If a file already consists of genuine random noise or is properly encrypted (such as an AES vault or a finished MP4 video), each byte carries the maximum possible `8 bits` of unpredictable information. Any further reduction is then physically and mathematically impossible.
 
 - **enshark's Honest Answer (Raw Bypass / Gear G0):**
-  Rather than fighting against these natural laws and inflating random data through futile computation, **enshark** identifies incompressible blocks right during the 16-KiB noise check and passes them through unmodified `1:1` via `COL_00_RAW_BYPASS` (Gear `G0`). In the worst case, the archive therefore remains virtually the same size as the original—while still benefiting from the full cryptographic protection of the `.elp8` container.
+  Rather than fighting against these natural laws and inflating random data through futile computation, **enshark** identifies incompressible blocks right during the 16-KiB noise check and passes them through unmodified `1:1` via `COL_00_RAW_BYPASS` (Gear `G0`). In the worst case, the archive therefore remains virtually the same size as the original—while still benefiting from the full cryptographic protection of the `.esk` container.
 
 ---
 
@@ -893,13 +877,13 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   Authenticated stream encryption (`Argon2id` + `XChaCha20-Poly1305` `secretstream`, `-e` flag) guaranteeing both confidentiality of compressed payloads and tamper detection across header and frame metadata.
 
 - **Anchor Hash (Security Anchor):**
-  A cryptographic fingerprint (`SHA-256` or `SHA-512`) that **enshark** computes over the entire original file prior to compression and stores inside the header of the `.elp8` archive. It serves a dual purpose: first, it determines the starting spoke (`S₀`) of the Wheel-8 spiral; second, the decompressor uses it to verify the integrity of the reconstructed file down to the final bit.
+  A cryptographic fingerprint (`SHA-256` or `SHA-512`) that **enshark** computes over the entire original file prior to compression and stores inside the header of the `.esk` archive. It serves a dual purpose: first, it determines the starting spoke (`S₀`) of the Wheel-8 spiral; second, the decompressor uses it to verify the integrity of the reconstructed file down to the final bit.
 
 - **ARM / x86 (CPU Architectures):**
   The two primary architectural families of modern computer processors (x86 powers most Windows PCs and laptops; ARM powers smartphones, tablets, and modern Mac computers). Because **enshark** operates strictly without floating-point numbers, the software produces bit-identically matching results across both processor worlds.
 
 - **ASCII (American Standard Code for Information Interchange):**
-  A classic character-encoding standard mapping letters, digits, and control characters to fixed numeric values. Inside the `.elp8` archive, the four ASCII characters `"ELP8"` at the very beginning of the file act as identifying "Magic Bytes" so the archive format is recognized immediately.
+  A classic character-encoding standard mapping letters, digits, and control characters to fixed numeric values. Inside the `.esk` archive, the four ASCII characters `"ESK!"` at the very beginning of the file act as identifying "Magic Bytes" so the archive format is recognized immediately.
 
 - **Atomic Quarantine:**
   A safety mechanism during decompression: **enshark** initially writes reconstructed data into an invisible, isolated temporary file. Only after all blocks have been completely extracted and the verification hash matches the stored anchor hash exactly is the file released at its target destination in a single atomic step.
@@ -914,7 +898,7 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   Shift-invariant macro-deduplicator (`dll/shark_holo_pyrrha.c`, stream magic `PYR3`) identifying recurring macro-blocks across multi-gigabyte streams in constant `O(1)` RAM via a compressed 3-column reference matrix.
 
 - **Big-Endian (Network Byte Order):**
-  A standardized byte-storage order for multi-byte numbers in computing in which the most significant byte (the "coarse head" of the number) always comes first. All numeric fields in the `.elp8` file header adhere to this uniform standard.
+  A standardized byte-storage order for multi-byte numbers in computing in which the most significant byte (the "coarse head" of the number) always comes first. All numeric fields in the `.esk` file header adhere to this uniform standard.
 
 - **Bijection / Bijective Mapping:**
   A mathematical term for a strictly reversible one-to-one correspondence (like an exact jigsaw puzzle). Every element of the original file corresponds to exactly one element in the processed block—and vice versa. This mathematically guarantees that no information is ever lost during compression or decompression.
@@ -938,13 +922,13 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   The main processor of a computer that executes all arithmetic and control instructions.
 
 - **Decompression Bomb:**
-  A maliciously crafted, tiny archive that intentionally generates gigantic amounts of data upon extraction to crash a computer's memory. **enshark** prevents this by rigidly bounding both the exact original size and maximum chunk size inside the `.elp8` header.
+  A maliciously crafted, tiny archive that intentionally generates gigantic amounts of data upon extraction to crash a computer's memory. **enshark** prevents this by rigidly bounding both the exact original size and maximum chunk size inside the `.esk` header.
 
 - **Ed25519 / HMAC-SHA512 (Origin Authentication Seal):**
-  Modern cryptographic signature and authentication algorithms. In the `.elp8` format, they can optionally be embedded as a `64-byte` "Origin Authentication Tag" in the file header to safeguard not only data integrity, but also sender authenticity.
+  Modern cryptographic signature and authentication algorithms. In the `.esk` format, they can optionally be embedded as a `64-byte` "Origin Authentication Tag" in the file header to safeguard not only data integrity, but also sender authenticity.
 
-- **`.elp8` / `.elp3d` (EULNO Layered Protocol, Modulus 8):**
-  **enshark**'s open binary container format for losslessly compressed archives (`.elp8`, using Wheel-8 sector alignment) as well as the reserved sister format for three-dimensional tensor and spatial-grid datasets (`.elp3d`), specified in IETF Internet-Draft `draft-heilos-eulno-elp8-00`.
+- **`.esk` (Enshark Stream Container):**
+  **enshark**'s open, codec-agnostic binary container and transport format (`Magic Bytes: 0x45 0x53 0x4B 0x21` / `"ESK!"`, version `0x01`), supporting seekable archival storage, unbounded socket streaming (`Flag 0x20`), bidirectional pre-transfer link probing (`Codec ID 0xFE`), TLV extensions, `HMAC-SHA512` authentication (`Flag 0x08`), and `Argon2id` + `XChaCha20-Poly1305` AEAD encryption (`Flag 0x10`), specified in IETF Internet-Draft **`draft-enshark-esk-00`** (with full backward-compatible extraction support for legacy `.elp8` archives).
 
 - **`ENSH` (enshark Directory Bundler):**
   **enshark**'s lossless 16-byte aligned directory bundling format (`commands/shark_ensh_stream.py`), aligning entire directory trees—including empty subdirectories—and pre-compacting them via `SHA-512` duplicate deduplication (`ENTRY_REF`), embedded sub-file slicing (`ENTRY_SLICE`), and 2nd-order audio smoothing (`ENTRY_WAV_D2`).
@@ -968,13 +952,10 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   The strictly standardized preamble at the beginning of a file or data block. It contains no payload data, but rather the "profile sheet" for the decompressor (such as file type, original size, selected pipeline, and checksum).
 
 - **IANA (Internet Assigned Numbers Authority):**
-  The international coordinating body managing globally unique technical identifiers on the internet—including official media type designations such as `application/elp8`.
-
-- **IEEE 754 (Standard for Floating-Point Arithmetic):**
-  International industry standard published by the *Institute of Electrical and Electronics Engineers* (first released in 1985, currently `IEEE 754-2019`) defining how processors represent and round floating-point decimals in binary. **enshark** strictly excludes IEEE 754 operations across its entire arithmetic engine to make rounding errors and hardware discrepancies between different CPU architectures (such as x86 and ARM) mathematically impossible.
+  The international coordinating body managing globally unique technical identifiers on the internet—including the vendor media type **`application/vnd.esk`** requested in `draft-enshark-esk-00`.
 
 - **IETF / RFC Internet-Draft:**
-  The *Internet Engineering Task Force* (`IETF`) is the international standards body developing open internet and protocol standards (published as "Requests for Comments," or `RFC`s). An "Internet-Draft" (such as `draft-heilos-eulno-elp8-00`) is the official technical specification draft along that path.
+  The *Internet Engineering Task Force* (`IETF`) is the international standards body developing open internet and protocol standards (published as "Requests for Comments," or `RFC`s). **`draft-enshark-esk-00`** is the official technical specification draft defining the `.esk` container format (superseding `draft-heilos-eulno-elp8-00`).
 
 - **KB vs. KiB (Kilobyte vs. Kibibyte):**
   Two counting conventions exist in computing: `1 kilobyte (KB)` stands for a round `1,000 bytes` in the decimal system. Because computers calculate in powers of two, `1 kibibyte (KiB)` equals exactly `2¹⁰ = 1,024 bytes` (so `16 KiB` is `16,384 bytes`, and `32 KiB` is `32,768 bytes`).
@@ -992,7 +973,7 @@ Throughout the history of computer science, claims have repeatedly surfaced that
   Data type in Programmable Logic Controllers (`PLC`s, such as Siemens SIMATIC S7) that stores high-precision sensor and measurement values according to `IEEE 754` across `8 consecutive bytes` (`64 bits`) in memory.
 
 - **Magic Bytes (Signature Bytes):**
-  A fixed sequence of bytes at the very beginning of a file (in **enshark**, the four characters `"ELP8"`) by which operating systems and programs unambiguously identify the file format—independent of its file extension.
+  A fixed sequence of bytes at the very beginning of a file or network stream (in **enshark**, the 4-byte ASCII signature `"ESK!"` = `0x45 0x53 0x4B 0x21` followed by version byte `0x01`) by which operating systems and network parsers unambiguously identify the `.esk` format—independent of its file extension.
 
 - **MB vs. MiB (Megabyte vs. Mebibyte):**
   Analogous to `KB` and `KiB`, `1 megabyte (MB)` stands for `1,000,000 bytes`, whereas `1 mebibyte (MiB)` encompasses exactly `2²⁰ = 1,048,576 bytes` (`1,024 kibibytes`).
@@ -1066,6 +1047,6 @@ Throughout the history of computer science, claims have repeatedly surfaced that
 
 ### Note on Documentation & Quality Assurance
 
-This functional reference and all included diagrams have been compiled, reviewed, and illustrated with the utmost care to explain the architecture of **enshark**  and the `.elp8` format as clearly and accurately as possible. Because this project is under active, continuous development, occasional typos, visual oversights, or labeling discrepancies cannot be completely ruled out despite thorough review.
+This functional reference and all included diagrams have been compiled, reviewed, and illustrated with the utmost care to explain the architecture of **enshark**  and the `.esk` format as clearly and accurately as possible. Because this project is under active, continuous development, occasional typos, visual oversights, or labeling discrepancies cannot be completely ruled out despite thorough review.
 
 

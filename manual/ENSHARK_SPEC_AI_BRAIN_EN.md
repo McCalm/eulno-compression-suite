@@ -2,18 +2,18 @@
 # FILE:         docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# CODENAME:     EULNO
-# PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+# CODENAME:     ENSHARK
+# PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
 # MODULE:       Normative Binary & Mathematical Specification (SBW2 v4 & PRV1)
-# VERSION:      v2.1.1-beta
-# DATE:         2026-12-28
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-31
 # ==============================================================================
 
 # Normative Specification: `models/shark_brain_<FP16>.bin` (`SBW2 v4` / `PRV1`)
 
 ## 1. Scope, Normative Conventions & Core Principles
 
-This document specifies the binary container format, pure-integer ($\mathbb{Z}$) 3D-Tetrahedron Pyramid neural inference equations, 36-sensor feature extraction, deterministic `SBW2-IQ-BENCH-V1` evaluation standard, cryptographic integrity verification, and `models/` governance protocol for **enshark (`.elp8`)**.
+This document specifies the binary container format, pure-integer ($\mathbb{Z}$) 3D-Tetrahedron Pyramid neural inference equations, 36-sensor feature extraction, deterministic `SBW2-IQ-BENCH-V1` evaluation standard, cryptographic integrity verification, and `models/` governance protocol for **enshark (`.esk`)**.
 
 The key words **"MUST"**, **"MUST NOT"**, **"REQUIRED"**, **"SHALL"**, **"SHALL NOT"**, **"SHOULD"**, and **"OPTIONAL"** in this document are to be interpreted as described in IETF RFC 2119 and RFC 8174.
 

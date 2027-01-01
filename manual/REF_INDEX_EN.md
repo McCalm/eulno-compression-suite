@@ -1,7 +1,7 @@
 
-# enshark (.elp8) v2.1.1-beta — Canonical Mathematical & Algorithmic REF Index
+# enshark (.esk) v2.1.1-beta — Canonical Mathematical & Algorithmic REF Index
 
-- **Project:** `enshark (.elp8)` — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault
+- **Project:** `enshark (.esk)` — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault
 - **Author:** Robin Heilos (McCalm) `<mccalm@outlook.de>`
 - **Standard:** `§ 16` Unified Registry (`UPPER_SNAKE_CASE` = Constants/Enums | `lower_snake_case` = C99/Python Functions)
 - **Invariant:** $\Phi^{-1}(\Phi(X)) = X \;\forall X \in \{0..255\}^L$ (`0 float`, `0 squares`, `0 cubes`)

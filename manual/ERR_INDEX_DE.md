@@ -1,7 +1,7 @@
 
-# enshark (.elp8) v2.1.1-beta — Kanonisches Fehlercode-Register (`ERR_INDEX_DE.md`)
+# enshark (.esk) v2.1.1-beta — Kanonisches Fehlercode-Register (`ERR_INDEX_DE.md`)
 
-- **Projekt:** `enshark (.elp8)` — Deterministische Ganzzahl- & 3D-Tetraeder-Kompressions-Engine
+- **Projekt:** `enshark (.esk)` — Deterministische Ganzzahl- & 3D-Tetraeder-Kompressions-Engine
 - **Autor:** Robin Heilos (McCalm) `<mccalm@outlook.de>`
 - **C99-Header:** `dll/shark_worker_internal.h` (`enum SHARK_ERR_*`)
 - **Konvention:** Der Rückgabewert `0` (`SHARK_OK`) steht für eine exakte, verlustfreie Ausführung; jeder negative Rückgabewert `rc < 0` identifiziert eindeutig das betroffene Teilsystem und die Fehlerursache ohne Bereichsüberschneidungen.

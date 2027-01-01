@@ -1,7 +1,7 @@
 
-# enshark (.elp8) — CLI Telemetry & Status Output Guide
+# enshark (.esk) — CLI Telemetry & Status Output Guide
 
-**Project:** enshark (`v2.1.1-beta`) — Deterministic Integer & Neural Compression Engine  
+**Project:** enshark (`v2.2.0-beta`) — Deterministic Integer & Neural Compression Engine  
 **Author:** Robin Heilos (McCalm)  
 **License:** GNU AGPLv3 / Commercial Enterprise  
 
@@ -14,18 +14,19 @@ This guide explains every section of the console and TUI telemetry output produc
 At the start of every compression or extraction task, `enshark` renders a strict 78-column status block displaying all active hardware, security, and AI parameters:
 
     ==============================================================================
-     enshark v2.1.1-beta (.elp8) | License: GNU AGPLv3 / Commercial Enterprise
+     enshark v2.2.0-beta (.esk)  | License: GNU AGPLv3 / Commercial Enterprise
     ==============================================================================
-     Timestamp         : Mon 2026-12-28 11:21:30
+     Timestamp         : Thu 2026-12-31 11:21:30
      Task              : Compress Directory
      Engine/Cores      : BALANCED (16x) | 16/16 Phys (32 Thr)
      CPU Cache         : L1: 32 KB/core | L2: 1.0 MB/core | L3: 128.0 MB
      AI-Binary         : SBW2 v4 [OFFICIAL] | b21688e3.. | 20,334 Samples
      Memory Pool       : 15.73/26.45 GB (59%) | Cores: 1/16 | OS: 4.7 GB
      Source            : d:\test\Testing
-     Output            : d:\test\Testing.elp8
+     Output            : d:\test\Testing.esk
      Current File      : (7372/7388) TaxOffice/TaxOffice2026/wstyle_base26.rcc 😉
     ==============================================================================
+
 
 ### Field Reference
 
@@ -44,16 +45,17 @@ At the start of every compression or extraction task, `enshark` renders a strict
 
 ## 2. Live Progress Line (Ticker)
 
-During execution, the bottom status line refreshes every 0.5 seconds:
+During execution, the bottom status line refreshes every 0.5 seconds in a fixed-column 78-character layout (preventing column jitter or truncation):
 
-    [COMPRESS]  26.9% : (36...35/830) | CORE_05_MIXDATA | 887.3s | 17.32 MB/s
+    [COMPRESS]  26.9% (36...35/830) | 887.3s |  17.32 MB/s | 16/16c | C5:Mix-32K
 
 * **`[COMPRESS]` / `[EXTRACT]`**: Indicates whether the engine is compressing or extracting.
 * **`26.9%`**: Weighted overall progress across all stages (accounting for both directory preparation and varying per-chunk compute weights).
-* **`(36...35/830)`**: `36` = chunk index currently being processed; `...` = 4-beat activity indicator (` ` → `.` → `..` → `...`); `35/830` = completed chunks out of 830 total chunks. *(During directory bundling, displays e.g. `6401...files` or `scanning...` during pre-scan.)*
-* **`CORE_05_MIXDATA` / `Prepare Files` / `Restore Files`**: Currently dominant compression specialist or active processing stage.
+* **`(36...35/830)`**: `36` = chunk index currently being processed; `...` = 4-beat activity indicator (` ` → `.` → `..` → `...`); `35/830` = completed chunks out of 830 total chunks. *(During directory bundling, displays e.g. `6401f...` or `scanning...` in a fixed 11-character field.)*
 * **`887.3s`**: Elapsed wall-clock time in seconds.
 * **`17.32 MB/s`**: Real measured end-to-end throughput (processed uncompressed bytes divided by elapsed time).
+* **`16/16c`**: Active C99 worker cores vs. allocated core budget.
+* **`C5:Mix-32K` / `Prepare File` / `Restore File`**: Compact tag of the currently dominant compression specialist (`C0:RawBypass` .. `C5:Mix-32K`) or active processing stage.
 
 ---
 
@@ -63,7 +65,8 @@ Upon completion, `enshark` outputs the full compression, performance, and AI rou
 
     Status            : Archive created successfully : PASS
     Original size     : 16,110,049,969 Bytes
-    ELP8 size         : 7,438,718,485 Bytes (46.17% | Saved: +53.83%)
+    ESK size          : 7,438,718,485 Bytes (46.17% | Saved: +53.83%)
+    Total time        : 1734.92 s (8.86 MB/s)
     Total time        : 1734.92 s (8.86 MB/s)
     Winning Cores     : [RawBypass] CORE_00_RAW_ENTROPY    x361 (RAW_BYPASS)
                         [Bin-PyrLZ] CORE_02_BINARY         x157 (IDENT+PYRLZ)
@@ -82,9 +85,10 @@ Upon completion, `enshark` outputs the full compression, performance, and AI rou
     AI Brain Cortex   : S=56.5% | L=100.0% | R=0.0% | 469/830 | Anchor: 0
     Wheel-8 Anchor    : S0 = Sector 2 | Chunks: 830 | SHA-512 Verified
 
+
 ### 3.1 Size and Timing Metrics
 * **`Original size`**: Exact byte size of the uncompressed input data.
-* **`ELP8 size`**: Resulting `.elp8` archive size in bytes, followed by remaining size percentage (`46.17%`) and net space saved (`Saved: +53.83%`).
+* **`ESK size`**: Resulting `.esk` archive size in bytes, followed by remaining size percentage (`46.17%`) and net space saved (`Saved: +53.83%`).
 * **`Total time`**: Total wall-clock duration from start to verified completion, including average end-to-end throughput (`8.86 MB/s`).
 
 ### 3.2 `Winning Cores` / `Champion Core` (The 6 Core Classes & Pipelines)

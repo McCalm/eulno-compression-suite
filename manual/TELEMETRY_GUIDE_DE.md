@@ -1,6 +1,7 @@
-# enshark (.elp8) — Leitfaden zur CLI-Telemetrie & Statusausgabe
 
-**Projekt:** enshark (`v2.1.1-beta`) — Deterministische Integer- & Neuronale Kompressions-Engine  
+# enshark (.esk) — Leitfaden zur CLI-Telemetrie & Statusausgabe
+
+**Projekt:** enshark (`v2.2.0-beta`) — Deterministische Integer- & Neuronale Kompressions-Engine  
 **Autor:** Robin Heilos (McCalm)  
 **Lizenz:** GNU AGPLv3 / Commercial Enterprise  
 
@@ -13,18 +14,19 @@ Dieses Dokument erklärt alle Bereiche der Konsolen- und TUI-Telemetrie von `ens
 Zu Beginn jedes Pack- oder Entpackvorgangs zeigt `enshark` einen 78 Zeichen breiten Statusblock mit allen aktiven Hardware-, Sicherheits- und KI-Parametern:
 
     ==============================================================================
-     enshark v2.1.1-beta (.elp8) | License: GNU AGPLv3 / Commercial Enterprise
+     enshark v2.2.0-beta (.esk)  | License: GNU AGPLv3 / Commercial Enterprise
     ==============================================================================
-     Timestamp         : Mon 2026-12-28 11:21:30
+     Timestamp         : Thu 2026-12-31 11:21:30
      Task              : Compress Directory
      Engine/Cores      : BALANCED (16x) | 16/16 Phys (32 Thr)
      CPU Cache         : L1: 32 KB/core | L2: 1.0 MB/core | L3: 128.0 MB
      AI-Binary         : SBW2 v4 [OFFICIAL] | b21688e3.. | 20,334 Samples
      Memory Pool       : 15.73/26.45 GB (59%) | Cores: 1/16 | OS: 4.7 GB
      Source            : d:\test\Testing
-     Output            : d:\test\Testing.elp8
+     Output            : d:\test\Testing.esk
      Current File      : (7372/7388) Finanzamt/Finanzamt2026/wstyle_base26.rcc 😉
     ==============================================================================
+
 
 ### Bedeutung der einzelnen Zeilen
 
@@ -43,16 +45,17 @@ Zu Beginn jedes Pack- oder Entpackvorgangs zeigt `enshark` einen 78 Zeichen brei
 
 ## 2. Die Live-Fortschrittszeile (Ticker)
 
-Während der Verarbeitung aktualisiert sich die untere Statuszeile alle 0,5 Sekunden:
+Während der Verarbeitung aktualisiert sich die untere Statuszeile alle 0,5 Sekunden in einem festen 78-Zeichen-Spaltenraster (ohne Springen der Trennstriche oder Abschneiden von Bezeichnungen):
 
-    [COMPRESS]  26.9% : (36...35/830) | CORE_05_MIXDATA | 887.3s | 17.32 MB/s
+    [COMPRESS]  26.9% (36...35/830) | 887.3s |  17.32 MB/s | 16/16c | C5:Mix-32K
 
 * **`[COMPRESS]` / `[EXTRACT]`**: Kennzeichnet, ob gerade gepackt oder entpackt wird.
 * **`26.9%`**: Gewichteter Gesamtfortschritt über alle Phasen hinweg (berücksichtigt sowohl die Vorbereitung/Bündelung als auch die unterschiedliche Rechendauer der einzelnen Datenblöcke).
-* **`(36...35/830)`**: `36` = Datenblock (Chunk), an dem aktuell gearbeitet wird; `...` = 4-Takt-Aktivitätsanimation (` ` → `.` → `..` → `...`); `35/830` = bereits fertiggestellte Datenblöcke von insgesamt 830 Blöcken. *(In Phase 1 steht hier stattdessen z. B. `6401...files` für die gebündelten Einzeldateien oder `scanning...` während der Voranalyse.)*
-* **`CORE_05_MIXDATA` / `Prepare Files` / `Restore Files`**: Zeigt den aktuell dominierenden Kompressions-Spezialisten bzw. die aktive Verarbeitungsphase.
+* **`(36...35/830)`**: `36` = Datenblock (Chunk), an dem aktuell gearbeitet wird; `...` = 4-Takt-Aktivitätsanimation (` ` → `.` → `..` → `...`); `35/830` = bereits fertiggestellte Datenblöcke von insgesamt 830 Blöcken. *(In Phase 1 steht hier stattdessen im festen 11-Zeichen-Feld z. B. `6401f...` oder `scanning...`.)*
 * **`887.3s`**: Bisher verstrichene Laufzeit in Sekunden.
 * **`17.32 MB/s`**: Real gemessener Gesamtdurchsatz (verarbeitete Originaldaten geteilt durch bisherige Laufzeit).
+* **`16/16c`**: Aktiv rechnende C99-Worker-Kerne gegenüber dem freigegebenen Kern-Budget.
+* **`C5:Mix-32K` / `Prepare File` / `Restore File`**: Kompakt-Kennung des aktuell dominierenden Kompressions-Spezialisten (`C0:RawBypass` .. `C5:Mix-32K`) bzw. der aktiven Verarbeitungsphase.
 
 ---
 
@@ -62,7 +65,7 @@ Nach Abschluss des Laufs gibt `enshark` die vollständige Kompressions-, Perform
 
     Status            : Archive created successfully : PASS
     Original size     : 16,110,049,969 Bytes
-    ELP8 size         : 7,438,718,485 Bytes (46.17% | Saved: +53.83%)
+    ESK size          : 7,438,718,485 Bytes (46.17% | Saved: +53.83%)
     Total time        : 1734.92 s (8.86 MB/s)
     Winning Cores     : [RawBypass] CORE_00_RAW_ENTROPY    x361 (RAW_BYPASS)
                         [Bin-PyrLZ] CORE_02_BINARY         x157 (IDENT+PYRLZ)
@@ -81,9 +84,10 @@ Nach Abschluss des Laufs gibt `enshark` die vollständige Kompressions-, Perform
     AI Brain Cortex   : S=56.5% | L=100.0% | R=0.0% | 469/830 | Anchor: 0
     Wheel-8 Anchor    : S0 = Sector 2 | Chunks: 830 | SHA-512 Verified
 
+
 ### 3.1 Größen- und Zeitwerte
 * **`Original size`**: Exakte Gesamtgröße der Quelldaten in Bytes.
-* **`ELP8 size`**: Größe der fertigen `.elp8`-Archivdatei in Bytes, dahinter die verbleibende Restgröße (`46.17%`) und die tatsächliche Platzersparnis (`Saved: +53.83%`).
+* **`ESK size`**: Größe der fertigen `.esk`-Archivdatei in Bytes, dahinter die verbleibende Restgröße (`46.17%`) und die tatsächliche Platzersparnis (`Saved: +53.83%`).
 * **`Total time`**: Gesamtlaufzeit vom Start bis zur fertigen Verifikation inklusive durchschnittlicher Gesamtgeschwindigkeit (`8.86 MB/s`).
 
 ### 3.2 `Winning Cores` / `Champion Core` (Die 6 Core-Klassen & Pipelines)

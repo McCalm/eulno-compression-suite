@@ -1,6 +1,6 @@
-# enshark (.elp8) v2.1.1-beta — Canonical Error Code Registry (`ERR_INDEX_EN.md`)
+# enshark (.esk) v2.1.1-beta — Canonical Error Code Registry (`ERR_INDEX_EN.md`)
 
-- **Project:** `enshark (.elp8)` — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault
+- **Project:** `enshark (.esk)` — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault
 - **Author:** Robin Heilos (McCalm) `<mccalm@outlook.de>`
 - **C99 Header:** `dll/shark_worker_internal.h` (`enum SHARK_ERR_*`)
 - **Convention:** Return value `0` (`SHARK_OK`) denotes exact lossless execution; any negative return value `rc < 0` uniquely identifies the failing subsystem and root cause without domain collisions.
@@ -129,16 +129,3 @@
 | `COL_05` | `COL_05_VORTEX_WAVE_1D_RW22_REF_06_05_01` | `shark_worker_col_05_vortex_wave_fwd` / `_inv` | Auto-stride (`1..4`) lane split, IEEE-754 `ROL1`, helix involution & `1/4/16`-wave cascade |
 | `COL_06` | `COL_06_LDR22_MAX_1D_RW22_REF_06_06_01` | `shark_worker_col_06_ldr22_max_fwd` / `_inv` | 22-expert neural context mixer, 4-stage logit APM & `Log-Depth Rank` (`--mode max`) |
 
----
-
-## REF_06 — Fundamental Entropy Collectors & Dictionary Workers (`dll/shark_worker.c` → `dll/shark_col_01.c` .. `dll/shark_col_06.c`)
-
-| ID | Canonical Constant (`UPPER_SNAKE_CASE`) | C99 Entry Point & Source Module | Mathematical Principle |
-| :--- | :--- | :--- | :--- |
-| `COL_00` | `COL_00_RAW_BYPASS_0D_RW00_REF_06_00_01` | *(Zero-byte raw bypass in `commands/shark_ai_brain.py`)* | Shannon MDL bypass when compressed size $\ge$ original size (`SHARK_ERR_MDL_BYPASS = -13`) |
-| `COL_01` | `COL_01_TEXT_RANS_CTX_1D_RW22_REF_06_01_01` | `shark_worker_col_01_rans_ctx_fwd` / `_inv` (`dll/shark_col_01.c`) | 17-expert context-adaptive rANS-256 bit-mixer (`Scale 16/64`, up to `256-KiB` LZP) |
-| `COL_02` | `COL_02_BINARY_PYRLZ_1D_RW22_REF_06_02_01` | `shark_worker_col_02_binary_pyrlz_fwd` / `_inv` (`dll/shark_col_02.c`) | Multi-scale Pyramid-LZ sliding dictionary collector (`64-MiB` solid window) |
-| `COL_03` | `COL_03_WORD_SONAR_1D_RW22_REF_06_03_01` | `shark_worker_col_03_word_sonar_fwd` / `_inv` (`dll/shark_col_03.c`) | Self-learning 16K word/XML-tag vault, implicit space, 64D `FWHT` & 2D digit sonar |
-| `COL_04` | `COL_04_BWT_CONTEXT_1D_RW22_REF_06_04_01` | `shark_worker_col_04_bwt_ctx_fwd` / `_inv` (`dll/shark_col_04.c`) | 32-KiB prefix-doubling BWT + MTF + 2-state Markov context-rANS |
-| `COL_05` | `COL_05_VORTEX_WAVE_1D_RW22_REF_06_05_01` | `shark_worker_col_05_vortex_wave_fwd` / `_inv` (`dll/shark_col_05.c`) | Auto-stride (`1..4`) lane split, IEEE-754 `ROL1`, helix involution & `1/4/16`-wave cascade |
-| `COL_06` | `COL_06_LDR22_MAX_1D_RW22_REF_06_06_01` | `shark_worker_col_06_ldr22_max_fwd` / `_inv` (`dll/shark_col_06.c`) | 22-expert neural context mixer, 4-stage logit APM & `Log-Depth Rank` (`--mode max`) |
