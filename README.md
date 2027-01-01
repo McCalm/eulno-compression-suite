@@ -38,19 +38,17 @@ tags:
   - ietf-rfc
 ---
 
-
 [![DOI](https://zenodo.org/badge/github/1471133604.svg)](https://doi.org/10.5281/zenodo.24521150)
 
 <p align="left">
-  <img src="enshark_square.png" alt="enshark" width="180">
+  <img src="enshark.png" alt="enshark" width="180">
 </p>
 
-# v2.1.1-beta • Lossless AI-Steered File Archiver & Compressor
-##### (`CODENAME: EULNO`)
+# v2.2.0-beta • Lossless AI-Steered File Archiver & Stream Compressor (`.esk`)
 
-**Quick Links:** [🌐 Project Website (enshark.org)](https://enshark.org) · [🌐 Archive Portal (eulno.org)](https://eulno.org) · [🔑 Official `SBW1` Fingerprints](SBW1_OFFICIAL_FINGERPRINTS.md) · [🧠 AI Brain Spec (EN)](docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md) · [🧠 KI-Gehirn Spezifikation (DE)](docs/manual/ENSHARK_SPEC_AI_BRAIN_DE.md) · [📖 Functional Reference (EN)](docs/manual/ENSHARK_FUNCTIONAL_REFERENCE_EN.md) · [📖 Funktionsreferenz (DE)](docs/manual/ENSHARK_FUNKTIONSREFERENZ_DE.md) · [📄 IETF RFC Draft (`draft-heilos-eulno-elp8-00`)](docs/rfc/draft-heilos-eulno-elp8-00.xml)
+**Quick Links:** [🌐 Project Website (enshark.org)](https://enshark.org) · [🔑 Official `SBW2` Fingerprints](SBW2_OFFICIAL_FINGERPRINTS.md) · [🧠 AI Brain Spec (EN)](docs/manual/ENSHARK_SPEC_AI_BRAIN_EN.md) · [🧠 KI-Gehirn Spezifikation (DE)](docs/manual/ENSHARK_SPEC_AI_BRAIN_DE.md) · [📖 Functional Reference (EN)](docs/manual/ENSHARK_FUNCTIONAL_REFERENCE_EN.md) · [📖 Funktionsreferenz (DE)](docs/manual/ENSHARK_FUNKTIONSREFERENZ_DE.md) · [📄 IETF RFC Draft (`draft-enshark-esk-00`)](docs/rfc/draft-enshark-esk-00.xml)
 
-**Overview (`v2.1.1-beta` — 3D Tetrahedron Pyramid AI, 23 Bijective 32-KiB L1 Operators & 7 Native C99 Collectors):** **enshark** is a lossless file archiver and deterministic compression engine built on **pure integer arithmetic ($\mathbb{Z}$, zero floating-point math, zero GPU VRAM required)**. Designed to pack individual files as well as complete directory trees into self-verifying `.elp8` archives, **enshark** aims for high storage density on structured data while leaving incompressible streams untouched. Instead of applying one single algorithm to every block, it pairs a **phase-free Gear-Hash CDC deduplication scout (`shark_deduplicate.dll`)** and an **autonomous 3D Tetrahedron Pyramid AI Brain (`SBW2 v4` / `PRV1`-sealed)** with **23 bijective 32-KiB L1-cache operators (`OP_00..OP_22`)** and **7 fundamental C99 entropy collectors (`COL_00..COL_06`)**, dynamically composing multi-step pipelines (`SP20` framing) per chunk.
+**Overview (`v2.2.0-beta` — 3D Tetrahedron Pyramid AI, 23 Bijective 32-KiB L1 Operators, 7 Native C99 Collectors & `.esk` Stream Container):** **enshark** is a lossless file archiver and deterministic compression engine built on **pure integer arithmetic ($\mathbb{Z}$, zero floating-point math, zero GPU VRAM required)**. Designed to pack individual files as well as complete directory trees into self-verifying `.esk` containers (`draft-enshark-esk-00`, with seamless backward-compatible extraction of legacy `.elp8` archives), **enshark** achieves high storage density on structured data while leaving incompressible streams untouched. Instead of applying one single algorithm to every block, it pairs a **phase-free Gear-Hash CDC deduplication scout (`shark_deduplicate.dll`)** and an **autonomous 3D Tetrahedron Pyramid AI Brain (`SBW2 v4` / `PRV1`-sealed)** with **23 bijective 32-KiB L1-cache operators (`OP_00..OP_22`)** and **7 fundamental C99 entropy collectors (`COL_00..COL_06`)**, dynamically composing multi-step `GOP` pipelines (`SP20` framing) per chunk.
 
 ---
 
@@ -81,7 +79,7 @@ Unlike conventional archivers that apply a single fixed compression method acros
 
 ---
 
-## Key Architectural Pillars (`v2.1.1-beta`)
+## Key Architectural Pillars (`v2.2.0-beta`)
 
 * **Autonomous 3D Tetrahedron Pyramid AI Controller (`commands/shark_ai_brain.py`, `SBW2 v4` / `PRV1`):**
   * **Zero File-Extension Rules (`S00..S35` Signal Physics):** Instead of hardcoded extension heuristics (`if .txt ... else if .dll ...`), the C99 sensor engine extracts a **36-feature pure-integer geometry & signal-physics vector (`S00..S35`)** ($H_0..H_8$ entropy, 2nd-order curvature, `IEEE-754` float lane structure, `E8/E9` call density, dominant stride, and a 4-element causal `Z4` cross-chunk baton memory) to perceive data structure directly.
@@ -121,11 +119,11 @@ enshark_cli.exe -c confidential.csv -e
 # Compress using Ultra-Fast Mode (-m fast: 60+ MB/s throughput)
 enshark_cli.exe -c sensor_stream.dat -m fast
 
-# Compress an entire directory tree into a verified .elp8 archive
-enshark_cli.exe -c ./my_project_folder -o project_backup.elp8
+# Compress an entire directory tree into a verified .esk archive
+enshark_cli.exe -c ./my_project_folder -o project_backup.esk
 
-# Extract and SHA-512 verify an .elp8 archive bit-exact
-enshark_cli.exe -x archive.elp8
+# Extract and SHA-512 verify an .esk (or legacy .elp8) archive bit-exact
+enshark_cli.exe -x archive.esk
 
 # Inspect the sealed PRV1 Counter-Proof & SHA-512 signature of the loaded AI Brain
 enshark_cli.exe -bi
@@ -143,16 +141,16 @@ enshark_cli.exe -bi
 * `forge/` — Offline corpus job builder, pure-integer math rules, 8-domain GoldGate validator & deterministic `Q16` `MLP` trainer (`shark_ai_config.py`, `shark_ai_math_rules.py`, `shark_ai_train_engine.py`, `shark_job_builder.py`).
 * `gui/` — Desktop GUI frontend (`enshark_gui.py`, `shark_ui.py`).
 * `lang/` — Modular UTF-8 localization packs (`de.lng`, `en.lng`).
-* `docs/rfc/draft-heilos-eulno-elp8-00.xml` — Official IETF Internet-Draft specification (`RFCXML v3`) for the `.elp8` container format.
+* `docs/rfc/draft-enshark-esk-00.xml` — Official IETF Internet-Draft specification (`RFCXML v3`) for the `.esk` stream container format.
 * `docs/manual/` — Bilingual Functional Reference (`ENSHARK_FUNCTIONAL_REFERENCE_EN.md`, `ENSHARK_FUNKTIONSREFERENZ_DE.md`), AI Brain Specifications (`ENSHARK_SPEC_AI_BRAIN_EN.md`, `ENSHARK_SPEC_AI_BRAIN_DE.md`), and visual diagrams (`images/`).
 
 ---
 
 ## Glossary & Key Abbreviations
 
-| Term / Acronym | Full Name | Role in **enshark** (`v2.1.1-beta`) |
+| Term / Acronym | Full Name | Role in **enshark** (`v2.2.0-beta`) |
 | :--- | :--- | :--- |
-| **`ELP8`** | *8-Partition Binary Container* | Big-Endian binary archive format (`.elp8`) with 88B / 152B master header and `SHA-512` anchor. |
+| **`ESK`** | *Enshark Stream Container* | Open Big-Endian container & socket-streaming format (`.esk`, `0x45 0x53 0x4B 0x21`, `draft-enshark-esk-00`) with 88B primary header, TLV extensions, and `SHA-512` anchor. |
 | **`ENSH`** | *enshark Directory Stream* | 16-byte aligned streaming directory format (`commands/shark_ensh_stream.py`) supporting `SHA-512` deduplication and multi-file bundling. |
 | **`SP20`** | *Stream Pipeline v2.0 Frame* | Self-describing chunk frame header (`b"SP20" + n_ops + col_id + ops`) enabling multi-step bijective chains. |
 | **`PRV1`** | *Pyramid Proof Verification v1* | Sealed `SHA-512`-authenticated binary weight & 8-Domain GoldGate certificate (`models/shark_brain_ffac90e6a48ad1e2.bin`). |
@@ -171,16 +169,16 @@ enshark_cli.exe -bi
 ## Citation & Official Identifiers
 
 * **Zenodo Archive DOI:** [`10.5281/zenodo.24521151`](https://doi.org/10.5281/zenodo.24521151)
-* **IETF Specification Draft:** `draft-heilos-eulno-elp8-00` (*The ELP8 Container Format for Geometric Wheel-8 Compression, Hash-Anchored Self-Alignment, and Multi-Gear Streaming*)
-* **Project Website:** [https://eulno.org](https://eulno.org)
+* **IETF Specification Draft:** `draft-enshark-esk-00`` (*The "ESK!" Container Format for Geometric Wheel-8 Compression, Hash-Anchored Self-Alignment, and Multi-Gear Streaming*)
+* **Project Website:** [https://enshark.org](https://enshark.org)
 
 ---
 
 
 ## Author, Support & Licensing
 
-* **Author:** Robin Heilos (`McCalm`) — [Hugging Face](https://huggingface.co/mccalm/eulno-compression-suite) | [GitHub](https://github.com/mccalm/eulno-compression-suite) | [eulno.org](https://eulno.org)
-* **Technical Support & Bug Reports:** Please use the **Community Tab (Discussions)** on [Hugging Face](https://huggingface.co/mccalm/eulno-compression-suite/discussions) or **Issues** on [GitHub](https://github.com/mccalm/eulno-compression-suite/issues). *No individual email support is provided for community releases.*
+* **Author:** Robin Heilos (`McCalm`) — [Hugging Face](https://huggingface.co/mccalm/enshark-compression-suite) | [GitHub](https://github.com/mccalm/enshark-compression-suite) | [enshark.org](https://enshark.org)
+* **Technical Support & Bug Reports:** Please use the **Community Tab (Discussions)** on [Hugging Face](https://huggingface.co/mccalm/enshark-compression-suite/discussions) or **Issues** on [GitHub](https://github.com/mccalm/enshark-compression-suite/issues). *No individual email support is provided for community releases.*
 * **Open-Source License:** **GNU Affero General Public License v3.0 (GNU AGPLv3)** — Free to use, study, modify, and distribute under strict copyleft terms, including network/cloud/SaaS source disclosure (Section 13). See `LICENSE` and `NOTICE.md`.
 * **Commercial Enterprise Licensing (Proprietary / Closed-Source Use):** `mccalm@outlook.de`
 
@@ -188,5 +186,5 @@ enshark_cli.exe -bi
 
 ## Note on Documentation & Quality Assurance
 
-This README, the accompanying functional references, and all included diagrams have been compiled, reviewed, and illustrated with the utmost care to represent **enshark** (`CODENAME: EULNO`) and the `.elp8` format as clearly and accurately as possible. Because this project is under active, continuous development, occasional typos, visual oversights, or labeling discrepancies cannot be completely ruled out despite thorough review.
+This README, the accompanying functional references, and all included diagrams have been compiled, reviewed, and illustrated with the utmost care to represent **enshark** and the `.esk` format as clearly and accurately as possible. Because this project is under active, continuous development, occasional typos, visual oversights, or labeling discrepancies cannot be completely ruled out despite thorough review.
 

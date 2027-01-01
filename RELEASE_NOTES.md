@@ -9,6 +9,7 @@ For the upcoming `v2.2.0-beta` release, the following upgrades are already imple
 - **128-MiB Context Memory:** Native C99 `GOP` context-dictionary kernels for the entropy collectors (`COL_01`, `COL_02`, `COL_06`)
 - **Cross-Chunk Context Recognition:** Scale-invariant 4-byte/8-byte dual-signature Sensor #33 (`dictionary_overlap_permille`)
 - **Regression-Hardened Training:** Weighted 8-Domain Gold reference anchors (training weight factor `c_w = 8`) to prevent single-domain regression
+- **`.esk` Stream Container (`draft-enshark-esk-00`):** Transitioned default container format to `.esk` (`0x45 0x53 0x4B 0x21 0x01`) with TLV extension support, unbounded socket streaming (`Flag 0x20`), bidirectional `0xFE` link probing, full header AEAD AAD binding, and backward-compatible extraction of legacy `.elp8` archives (see `NOTICE.md` Section 5 and `docs/rfc/draft-enshark-esk-00.xml`)
 
 A full 22,000-job, 150-epoch retraining run is currently in progress and will be pushed to the repository as soon as the resulting model passes all `-c` promotion checks (`APPROVED`).
 
@@ -25,5 +26,6 @@ Für das kommende Release `v2.2.0-beta` sind folgende Erweiterungen bereits loka
 - **128-MiB-Kontextgedächtnis:** Native C99-Kerne mit `GOP`-Kontextgedächtnis für die Entropie-Sammler (`COL_01`, `COL_02`, `COL_06`)
 - **Chunk-übergreifende Kontexterkennung:** Skaleninvarianter 4-Byte/8-Byte-Dual-Signatur-Sensor #33 (`dictionary_overlap_permille`)
 - **Absicherung gegen Einzelbereichs-Rückschritte:** Gewichtete 8-Domain-Gold-Referenzanker (Trainingsgewichtungsfaktor `c_w = 8`)
+- **`.esk`-Stream-Container (`draft-enshark-esk-00`):** Umstellung des Standard-Containerformats auf `.esk` (`0x45 0x53 0x4B 0x21 0x01`) inklusive TLV-Erweiterungen, Socket-Streaming (`Flag 0x20`), bidirektionalem `0xFE`-Self-Test-Handshake, voller Header-AEAD-AAD-Bindung sowie abwärtskompatiblem Entpacken bestehender `.elp8`-Archive (siehe `NOTICE_DE.md` Abschnitt 5 sowie `docs/rfc/draft-enshark-esk-00.xml`)
 
 Das dazugehörige Neu-Training über 22.000 Ketten-Jobs und 150 Epochen läuft derzeit und wird veröffentlicht, sobald die neue Binärdatei alle Prüfungen im `-c` Promotion Gate (`APPROVED`) bestanden hat.
