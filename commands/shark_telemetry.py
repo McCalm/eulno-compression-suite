@@ -2,11 +2,11 @@
 # FILE:         commands/shark_telemetry.py
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# CODENAME:     EULNO
-# PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+# CODENAME:     ENSHARK
+# PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
 # MODULE:       CLI Telemetry, Header/Summary Renderer & Win32 SHM TUI Bridge
-# VERSION:      v2.1.1-beta
-# DATE:         2026-12-28 01:15
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-31
 #
 # DESCRIPTION:  Isolated CLI presentation and progress/ETA telemetry layer.
 #               Strict 78-column layout with Timestamp on top, models/ governance
@@ -231,7 +231,7 @@ def print_header_block(
         )
     init_file = compact_path(str(tel.get("current_file", default_lbl)), 56)
     print("=" * 78)
-    print(f" enshark {version_str} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise")
+    print(f" enshark {version_str} (.esk)  | License: GNU AGPLv3 / Commercial Enterprise")
     print("=" * 78)
     print(f" Timestamp         : {now_str}")
     print(f" Task              : {task_name}")
@@ -263,7 +263,7 @@ def print_summary_telemetry(
     st_row = f"{st_lbl:<49} : PASS"
     print(f"\r{st_row:<78}")
     print(f" Original size     : {display_orig_len:,} Bytes")
-    print(f" ELP8 size         : {comp_sz:,} Bytes ({ratio:.2f}% | Saved: {100.0 - ratio:+.2f}%)")
+    print(f" ESK size          : {comp_sz:,} Bytes ({ratio:.2f}% | Saved: {100.0 - ratio:+.2f}%)")
     print(f" Total time        : {elapsed:.2f} s ({(display_orig_len / 1048576.0) / max(0.001, elapsed):.2f} MB/s)")
     show_proto = bool(stats.get("protocol", False))
     cores_lbl = "Winning Cores" if show_proto else "Champion Core"
@@ -317,20 +317,22 @@ def print_5point_verification(
     print(f"{l4:<49} : PASS ({edge_desc})")
     print(f"{l5:<49} : PASS")
 
-def estimate_extract_profile(elp8_path: str, workers: int) -> tuple[int, float]:
+def estimate_extract_profile(archive_path: str, workers: int) -> tuple[int, float]:
     """Reads orig_len and core distribution via <0.5ms header seek for accurate initial ETA."""
-    fallback_sz = max(1, os.path.getsize(elp8_path) * 3)
+    fallback_sz = max(1, os.path.getsize(archive_path) * 3)
     fallback_mbps = max(4.0, workers * 4.0)
     try:
-        with open(elp8_path, "rb") as f:
+        with open(archive_path, "rb") as f:
             hdr = f.read(88)
-            if len(hdr) < 88 or hdr[:4] != b"ELP8":
+            if len(hdr) < 88 or hdr[:4] not in (b"ESK!", b"ELP8"):
                 return fallback_sz, fallback_mbps
-            _, _, flags, _, _, orig_len, _ = struct.unpack(">4sBBBBQQ", hdr[:24])
-            if orig_len == 0 or (flags & 0x10):
+            _, _, flags, ext_len, orig_len, _ = struct.unpack(">4sBBHQQ", hdr[:24])
+            if orig_len == 0 or (flags & 0x30):
                 return max(1, orig_len or fallback_sz), fallback_mbps
             if flags & 0x08:
                 f.seek(64, os.SEEK_CUR)
+            if ext_len > 0:
+                f.seek(ext_len, os.SEEK_CUR)
             num_chunks = 1
             if flags & 0x04:
                 cnt_b = f.read(4)
@@ -536,15 +538,14 @@ class LiveProgressTicker:
             dots = "." * (int(now * 2.0) % 4)
             if self.c_tot > 0:
                 if not self.finished:
-                    c_part = f"{min(self.c_tot, self.c_idx + 1)}{dots:<3}{self.c_idx}/{self.c_tot}"
+                    c_part = f"{min(self.c_tot, self.c_idx + 1)}{dots:<3}{self.c_idx}/{self.c_tot}"[:13]
                 else:
                     unit_tag = " files" if active_core_str == "Restore Files" else ""
-                    c_part = f"{self.c_idx}/{self.c_tot}{unit_tag}"
+                    c_part = f"{self.c_idx}/{self.c_tot}{unit_tag}"[:13]
             elif self._max_file_num > 0:
-                c_part = f"{self._max_file_num}{dots:<3}files"
+                c_part = f"{self._max_file_num}f{dots:<3}"[:13]
             else:
-                c_part = f"scanning{dots}"
-
+                c_part = f"scanning{dots:<3}"[:13]
             pool_clean = _compact_mem_pool(mem_live_txt)
             pool_row = f" Memory Pool       : {pool_clean[:56]:<56}" if pool_clean else ""
             if final_state == 2:
@@ -556,20 +557,25 @@ class LiveProgressTicker:
             file_row = f" Current File      : {compact_path(disp_file, 56):<56}"
             time_row = f" Timestamp         : {time.strftime('%a %Y-%m-%d %H:%M:%S'):<56}"
 
-            stat_row = f" [{self.tag.strip():<8}] {pct:5.1f}% : ({c_part:<11}) | {active_core_str[:14]:<14} | {elapsed:5.1f}s | {rate_str.strip():>9}"[:78]
+            stat_row = f" [{self.tag.strip():<8}] {pct:5.1f}% : ({c_part:<15}) | {active_core_str[:13]:<13} | {elapsed:4.0f}s | {rate_str.strip():>9}"[:78]
             self.printed_any = True
             if self.shm.active:
                 self.shm.publish(pool_row[:78], file_row[:78], time_row[:78], stat_row, state=final_state)
             else:
-                c_tag = ""
+                c_part_m = "0/0"
                 if "Cores:" in mem_live_txt:
                     c_part_m = mem_live_txt.split("Cores:", 1)[1].split("|", 1)[0].strip()
-                    c_tag = f" | C:{c_part_m}"
-                base_cmd = f" [{self.tag.strip()}] {pct:5.1f}% ({c_part}) | {elapsed:4.1f}s | {rate_str.strip()}{c_tag}"
-                rem_w = 76 - len(base_cmd) - 3
                 stage_lbl = active_core_str if active_core_str else "Processing"
-                stage_suffix = f" | {stage_lbl[:rem_w]}" if rem_w >= 8 else ""
-                print(f"\r{(base_cmd + stage_suffix)[:76]:<76}", end="", flush=True)
+                if stage_lbl.startswith("CORE_0") and len(stage_lbl) >= 7 and stage_lbl[6].isdigit():
+                    short_tag = _CORE_TYPE_TAGS.get(stage_lbl, "Engine")
+                    stage_lbl = f"C{stage_lbl[6]}:{short_tag}"
+                bracket_part = f"({c_part.strip()})"
+                line_out = (
+                    f" [{self.tag.strip():<8}] {pct:5.1f}% {bracket_part:<15} | {elapsed:4.0f}s "
+                    f"| {rate_str.strip():>10} | {c_part_m:>5}c | {stage_lbl[:14]:<14}"
+                )
+                print(f"\r{line_out[:78]:<78}", end="", flush=True)
+
 
 if __name__ == "__main__":
     import io

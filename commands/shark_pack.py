@@ -2,13 +2,13 @@
 # FILE:         commands/shark_pack.py
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# CODENAME:     EULNO
-# PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
+# CODENAME:     ENSHARK
+# PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
 # MODULE:       CLI Pack/Extract Orchestrator, ENSH v1 Bundler & Self-Test Suite
-# VERSION:      v2.1.1-beta
-# DATE:         2026-12-27 23:35
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-31
 #
-# DESCRIPTION:  Official CLI entry-point for enshark (.elp8). Implements the canonical
+# DESCRIPTION:  Official CLI entry-point for enshark (.esk). Implements the canonical
 #               flags (-c, -x, -o, -m, -e, -f, -u, -bi, --self-test, --key-file),
 #               AI-ordered ENSH v1 directory bundling with Pre-Inflate (EZIP),
 #               PE-BCJ & WAV-D2 filters, SHA-512 deduplication, B2 Holo-Pyrrha
@@ -71,16 +71,22 @@ from shark_config import (
 )
 
 from shark_controlling import GroundTruthRecorder
+
 from shark_engine import (
-    ELP8_BASE_HDR_FMT,
-    ELP8_BASE_HDR_LEN,
+    ESK_BASE_HDR_FMT,
+    ESK_BASE_HDR_LEN,
+    ESK_MAGIC,
     FLAG_ENCRYPTED,
     HAS_SHARK_VAULT,
+    LEGACY_ELP8_MAGIC,
     _VAULT_C99_LIB,
+    build_esk_probe_challenge,
     compress_file_stream,
     decompress_file_stream,
     get_hardware_telemetry,
     resolve_office_hardware_plan,
+    respond_esk_probe,
+    verify_esk_probe_ack,
 )
 
 from shark_finder import holo_pyrrha_scout
@@ -109,7 +115,9 @@ ENSH_FILT_EZIP = 2
 BSI_MIN_PASSWORD_LEN = 12
 CUSTOM_MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 256
-_TRIVIAL_PATTERNS = ("password", "passwort", "123456", "qwerty", "qwertz", "admin", "enshark", "shark", "elp8")
+
+_TRIVIAL_PATTERNS = ("password", "passwort", "123456", "qwerty", "qwertz", "admin", "enshark", "shark")
+
 def _validate_vault_password(pw: str, enforce_bsi: bool = True) -> None:
     """Validates password under strict BSI policy (min 12, 4 classes) or custom mode (min 8)."""
     if not pw:
@@ -173,10 +181,12 @@ def _load_key_file(key_path: str) -> bytes:
 
 def _peek_archive_flags(path: str) -> int:
     with open(os.path.realpath(path), "rb") as f:
-        hdr = f.read(ELP8_BASE_HDR_LEN)
-        if len(hdr) < ELP8_BASE_HDR_LEN:
-            raise SharkUserError("Truncated ELP8 archive header.")
-        _, _, flags, _, _, _, _ = struct.unpack(ELP8_BASE_HDR_FMT, hdr)
+        hdr = f.read(ESK_BASE_HDR_LEN)
+        if len(hdr) < ESK_BASE_HDR_LEN:
+            raise SharkUserError("Truncated ESK archive header.")
+        magic, _, flags, _, _, _ = struct.unpack(ESK_BASE_HDR_FMT, hdr)
+        if magic not in (ESK_MAGIC, LEGACY_ELP8_MAGIC):
+            raise SharkUserError("Invalid ESK archive magic bytes.")
         return flags
 
 def verify_and_sanitize_relpath(rel_path: str, base_out_dir: str) -> str:
@@ -714,7 +724,52 @@ def run_self_test() -> bool:
     arc_0.seek(0)
     decompress_file_stream(arc_0, rec_0, password=test_pw)
     assert len(rec_0.getvalue()) == 0
+
+    # RFC Falsification & Differential Tests (Commission Audit Suite)
+    # (a) Differential Seekable vs. Socket-Streaming (0x20) + 0xFE Handshake
+    arc_strm, rec_strm = io.BytesIO(), io.BytesIO()
+    compress_file_stream(io.BytesIO(sample), arc_strm, 0, b"\x00" * 64, mode="balanced", auth_key=key, password=test_pw, streaming_mode=True)
+    arc_strm.seek(0)
+    prim_88 = arc_strm.read(88)
+    probe_frm, nonce_c = build_esk_probe_challenge()
+    ack_frm = respond_esk_probe(probe_frm, prim_88)
+    max_c_negotiated, _ = verify_esk_probe_ack(ack_frm, nonce_c, prim_88)
+    assert max_c_negotiated > 0
+    arc_strm.seek(0)
+    decompress_file_stream(arc_strm, rec_strm, auth_key=key, password=test_pw)
+    assert rec_strm.getvalue() == sample
+
+    # (b) Trailing Bytes after TAG_FINAL MUST be rejected
+    tampered_trail = io.BytesIO(arc_strm.getvalue() + b"\x00")
+    try:
+        decompress_file_stream(tampered_trail, io.BytesIO(), auth_key=key, password=test_pw)
+        raise AssertionError("Trailing bytes after FINAL tag were not rejected!")
+    except SharkUserError:
+        pass
+
+    # (c) TLV Amplification (>64 TLVs or 0-byte TLV value) MUST be rejected
+    arc_tlv65, arc_tlv0 = io.BytesIO(), io.BytesIO()
+    raw_tlv65 = b"".join(struct.pack(">BBH", 1, 0, 1) + b"x" for _ in range(65))
+    bad_tlv65_hdr = struct.pack(ESK_BASE_HDR_FMT, ESK_MAGIC, 1, 0, len(raw_tlv65), 4, 0) + hashlib.sha512(b"test").digest() + raw_tlv65
+    arc_tlv65.write(bad_tlv65_hdr)
+    arc_tlv65.seek(0)
+    try:
+        decompress_file_stream(arc_tlv65, io.BytesIO())
+        raise AssertionError("65 TLV records were not rejected!")
+    except SharkUserError:
+        pass
+
+    bad_tlv0_hdr = struct.pack(ESK_BASE_HDR_FMT, ESK_MAGIC, 1, 0, 4, 4, 0) + hashlib.sha512(b"test").digest() + struct.pack(">BBH", 1, 0, 0)
+    arc_tlv0.write(bad_tlv0_hdr)
+    arc_tlv0.seek(0)
+    try:
+        decompress_file_stream(arc_tlv0, io.BytesIO())
+        raise AssertionError("0-byte TLV value was not rejected!")
+    except SharkUserError:
+        pass
+
     print(render_cli_line("PHASE_SELFTEST", 3))
+
 
     tmp_dir = tempfile.mkdtemp(prefix="shark_test_")
     try:
@@ -788,11 +843,12 @@ def _run_compress_cli(args, ini_cfg: dict, norm_mode: str, auth_key: bytes | Non
 
     if os.path.isfile(src) and not os.path.islink(src) and os.path.getsize(src) >= 5:
         with open(os.path.realpath(src), "rb") as chk_f:
-            if chk_f.read(5) == b"ELP8\x01":
-                raise SharkUserError(f"Source '{os.path.basename(src)}' is already an ELP8 archive. Use '-x' to extract it.")
-    dst = args.out_path if args.out_path else (src.rstrip("/\\") + ".elp8")
-    if not dst.lower().endswith(".elp8"):
-        dst += ".elp8"
+            if chk_f.read(5) in (b"ESK!\x01", b"ELP8\x01"):
+                raise SharkUserError(f"Source '{os.path.basename(src)}' is already an ESK/ELP8 archive. Use '-x' to extract it.")
+    dst = args.out_path if args.out_path else (src.rstrip("/\\") + ".esk")
+    if not dst.lower().endswith(".esk"):
+        dst += ".esk"
+
     abs_dst = os.path.abspath(dst)
     if os.path.realpath(src) == os.path.realpath(dst):
         raise SharkUserError("Input and output paths must differ.")
@@ -955,7 +1011,15 @@ def _run_extract_cli(args, auth_key: bytes | None) -> None:
     src = args.x_in
     if not os.path.isfile(src):
         raise SharkUserError(f"Archive not found: {src}")
-    dst = args.out_path if args.out_path else (src[:-5] if src.lower().endswith(".elp8") else src + ".out")
+    low_src = src.lower()
+    if args.out_path:
+        dst = args.out_path
+    elif low_src.endswith(".esk"):
+        dst = src[:-4]
+    elif low_src.endswith(".elp8"):
+        dst = src[:-5]
+    else:
+        dst = src + ".out"
     if os.path.realpath(src) == os.path.realpath(dst):
         raise SharkUserError("Input and output paths must differ.")
     if os.path.exists(dst):
@@ -1044,8 +1108,8 @@ def main() -> None:
         formatter_class=lambda prog: argparse.HelpFormatter(prog, max_help_position=32, width=110),
     )
 
-    parser.add_argument("-c", "--compress", dest="c_in", metavar="PATH", help="Compress file or directory (<name>.elp8)")
-    parser.add_argument("-x", "--extract", dest="x_in", metavar="ARCHIVE", help="Extract & SHA-512 verify an .elp8 archive")
+    parser.add_argument("-c", "--compress", dest="c_in", metavar="PATH", help="Compress file or directory (<name>.esk)")
+    parser.add_argument("-x", "--extract", dest="x_in", metavar="ARCHIVE", help="Extract & SHA-512 verify an .esk (or legacy .elp8) archive")
     parser.add_argument("-o", "--output", dest="out_path", metavar="OUT", default=None, help="Optional custom output path")
     parser.add_argument("-m", "--mode", choices=("fast", "balanced", "max", "competition"), default=ini_cfg["default_mode"],
                         help="fast=High-Speed, balanced=3D-Pyramid AI (default), max=Maximum Depth, competition=Single-Core Maximum")

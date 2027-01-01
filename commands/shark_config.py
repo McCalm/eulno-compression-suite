@@ -2,19 +2,17 @@
 # FILE:         commands/shark_config.py
 # AUTHOR:       Robin Heilos (McCalm) <mccalm@outlook.de>
 # LICENSE:      GNU AGPLv3 (or Commercial Enterprise License — see LICENSE & NOTICE.md)
-# CODENAME:     EULNO
-# PROJECT:      enshark (.elp8) — Deterministic Integer & Neural Compression Engine
-# MODULE:       v2.1.1 Central Policy Tables, SBW2 Governance & CLI String Index
-# VERSION:      v2.1.1-beta
-# DATE:         2026-12-27 23:30
+# CODENAME:     ENSHARK
+# PROJECT:      enshark (.esk) — Deterministic Integer & Neural Compression Engine
+# MODULE:       v2.2.0 Central Policy Tables, SBW2 Governance & CLI String Index
+# VERSION:      v2.2.0-beta
+# DATE:         2026-12-31
 #
 # DESCRIPTION:  Single source of truth for enshark version constant, operating modes
 #               (fast, balanced, max, competition), canonical models/ governance &
 #               official SBW2 SHA-512 release anchor, the 6 symmetric CORE_* stream
 #               classes, hardware RAM footprints, INI loader, and CLI string index.
 # ==============================================================================
-
-
 
 from __future__ import annotations
 
@@ -58,10 +56,9 @@ def resolve_and_verify_brain_model(
         return None
     return canon_path, actual_sha, is_official
 
-SHARK_VERSION: str = "v2.1.1-beta"
+SHARK_VERSION: str = "v2.2.0-beta"
 VALID_MODES: tuple[str, ...] = ("fast", "balanced", "max", "competition")
-SHARK_CLI_BANNER: str = f"enshark (.elp8) {SHARK_VERSION} — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault"
-
+SHARK_CLI_BANNER: str = f"enshark (.esk) {SHARK_VERSION} — Pure-Integer 3D-Tetrahedron Pyramid Compression & Vault"
 
 def normalize_mode_name(mode: str | None) -> str:
     """Normalizes mode names to canonical operating profiles."""
@@ -297,7 +294,7 @@ CLI_MAX_LINE_WIDTH: int = 78
 CLI_STRINGS: dict[str, tuple[str, ...]] = {
     "PHASE_HEADER": (
         "==============================================================================",  # [0]
-        f" enshark {SHARK_VERSION} (.elp8) | License: GNU AGPLv3 / Commercial Enterprise",  # [1]
+        f" enshark {SHARK_VERSION} (.esk)  | License: GNU AGPLv3 / Commercial Enterprise",  # [1]
         " Timestamp         : {0}",                                                      # [2]
         " Task              : {0}",                                                      # [3]
         " Engine/Cores      : {0}",                                                      # [4]
@@ -321,7 +318,7 @@ CLI_STRINGS: dict[str, tuple[str, ...]] = {
     "PHASE_SUMMARY": (
         " Status            : {0}",                                                      # [0]
         " Original size     : {0:,} Bytes",                                              # [1]
-        " ELP8 size         : {0:,} Bytes ({1:.2f}% | Saved: {2:+.2f}%)",                # [2]
+        " ESK size          : {0:,} Bytes ({1:.2f}% | Saved: {2:+.2f}%)",                # [2]
         " Total time        : {0:.2f} s ({1:.2f} MB/s)",                                 # [3]
         " AI Brain Cortex   : {0}",                                                      # [4]
         " Wheel-8 Anchor    : S0 = Sector {0} | Chunks: {1} | SHA-512 Verified",         # [5]
